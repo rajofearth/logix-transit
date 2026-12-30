@@ -19,6 +19,10 @@ android {
         val olaToken = providers.gradleProperty("OLA_XAPP_TOKEN").orNull.orEmpty()
         require(olaToken.all { it.isLetterOrDigit() || it in "-._=" })
         buildConfigField("String", "OLA_XAPP_TOKEN", "\"$olaToken\"")
+        // Optional demo key for judge builds. Pass it at build time; never commit it.
+        val geminiDemoKey = providers.gradleProperty("GEMINI_DEMO_KEY").orNull.orEmpty()
+        require(geminiDemoKey.all { it.isLetterOrDigit() || it in "-._" })
+        buildConfigField("String", "GEMINI_DEMO_KEY", "\"$geminiDemoKey\"")
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

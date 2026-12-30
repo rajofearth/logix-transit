@@ -2,12 +2,15 @@ package com.logix.transit.ai
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.logix.transit.BuildConfig
 
 class ApiKeyStore(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getApiKey(): String = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty().trim()
+    /** The rider's own key, or the demo key included in judge builds. */
+    fun getApiKey(): String =
+        prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty().trim().ifBlank { BuildConfig.GEMINI_DEMO_KEY }
 
     fun saveApiKey(key: String) {
         val trimmed = key.trim()

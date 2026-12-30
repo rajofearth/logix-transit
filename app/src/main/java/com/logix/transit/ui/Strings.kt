@@ -102,7 +102,7 @@ class Strings(val lang: AppLanguage) {
     val oldestVerified get() = t("Oldest source date", "सर्वात जुनी स्रोत तारीख")
     val apiKeyTitle get() = t("Gemini API key", "Gemini API की")
     val apiKeyLabel get() = t("Google AI Studio API key", "Google AI Studio API की")
-    val apiKeyNote get() = t("Saved only on this phone. Never bundled or billed. Offline planning works without a key.", "फक्त या फोनवर साठवली जाते. अॅपमध्ये समाविष्ट नाही, बिल नाही. की शिवायही ऑफलाइन नियोजन चालते.")
+    val apiKeyNote get() = t("A key you add is saved only on this phone. Judge builds include a demo key. Offline planning works without one.", "तुम्ही जोडलेली की फक्त या फोनवर साठवली जाते. परीक्षक आवृत्तीत डेमो की आहे. की शिवायही ऑफलाइन नियोजन चालते.")
     val save get() = t("Save key", "की जतन करा")
     val clear get() = t("Remove key", "की काढा")
     val showKey get() = t("Show key", "की दाखवा")
