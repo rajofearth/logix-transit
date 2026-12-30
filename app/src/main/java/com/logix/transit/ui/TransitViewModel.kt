@@ -115,6 +115,8 @@ data class TransitUiState(
     val recenterTick: Int = 0,
     val pickTarget: PickTarget = PickTarget.NONE,
     val page: AppPage = AppPage.LOGIN,
+    /** False until the saved session is read, so the login page never flashes for signed-in users. */
+    val sessionReady: Boolean = false,
     val flowStep: HomeFlowStep = HomeFlowStep.SEARCH,
     val userProfile: UserProfile = UserProfile(),
     val showFlightCard: Boolean = false,
@@ -202,6 +204,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                     routeHistory = initial.routeHistory,
                     accessibilityPrefs = savedAccessibility,
                     page = if (activeProfile.isLoggedIn) AppPage.HOME else AppPage.LOGIN,
+                    sessionReady = true,
                     flowStep = if (it.userProfile.isLoggedIn) it.flowStep else HomeFlowStep.SEARCH
                 )
             }

@@ -194,9 +194,9 @@ private val SheetSnapSpring = spring<Float>(
     stiffness = Spring.StiffnessMedium
 )
 
-private val HandleIdleColor = Color(0xFFCBD5E1)
-private val OfflineDotColor = Color(0xFF94A3B8)
-private val SelectedRowTint = Color(0xFFF0FDFA)
+private val HandleIdleColor = Color(0xFFCFCFCA)
+private val OfflineDotColor = Color(0xFF9A9A95)
+private val SelectedRowTint = Color(0xFFF5FDEC)
 private val ListeningBannerTint = Color(0xFFFEF2F2)
 
 private val BudgetOptions: List<Int?> = listOf(null, 10, 15, 25, 50)
@@ -788,24 +788,7 @@ fun HomeScreen(vm: TransitViewModel) {
                     label = "homeSheetStep"
                 ) { step ->
                     when (step) {
-                        null -> Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator(
-                                    color = TransitColors.Teal,
-                                    strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    text = s.loading,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TransitColors.Muted
-                                )
-                            }
-                        }
+                        null -> SheetSkeleton(s.loading)
 
                         HomeFlowStep.ACTIVE_TRIP -> {
                             val activeJourney = detail ?: selected
@@ -1193,6 +1176,7 @@ private fun SearchStepSheet(
 
     var micDenied by remember { mutableStateOf(false) }
     var editingOrigin by remember { mutableStateOf(false) }
+    val entrance = rememberEntrance()
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
@@ -1630,7 +1614,7 @@ private fun SearchStepSheet(
                     provider = TransitProvider.SMART_CITY_BUS,
                     featured = true,
                     onClick = { timetable = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).settleIn(entrance, 0).pressScale()
                 )
                 ServiceModeTile(
                     label = if (mr) "ऑटो" else "Auto",
@@ -1647,7 +1631,7 @@ private fun SearchStepSheet(
                         }
                         vm.showOptions()
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).settleIn(entrance, 1).pressScale()
                 )
                 ServiceModeTile(
                     label = s.walk,
@@ -1664,7 +1648,7 @@ private fun SearchStepSheet(
                         }
                         vm.showOptions()
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).settleIn(entrance, 2).pressScale()
                 )
                 ServiceModeTile(
                     label = if (mr) "विमान IXU" else "Flight IXU",
@@ -1675,7 +1659,7 @@ private fun SearchStepSheet(
                         focusManager.clearFocus()
                         vm.openDestinationFromQuickPick("Airport", highlightFlights = true)
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).settleIn(entrance, 3).pressScale()
                 )
             }
         }
@@ -1695,12 +1679,13 @@ private fun SearchStepSheet(
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
-            items(
+            itemsIndexed(
                 items = recentTrips,
-                key = { "recent_${it.originId}_${it.destinationId}" },
-                contentType = { "recent_row" }
-            ) { entry ->
+                key = { _, it -> "recent_${it.originId}_${it.destinationId}" },
+                contentType = { _, _ -> "recent_row" }
+            ) { index, entry ->
                 RecentTripRow(
+                    modifier = Modifier.settleIn(entrance, index + 2).pressScale(),
                     entry = entry,
                     s = s,
                     mr = mr,
@@ -1731,7 +1716,7 @@ private fun SearchStepSheet(
             key = { _, item -> "pop_${item.query}" },
             contentType = { _, _ -> "popular_row" }
         ) { index, dest ->
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().settleIn(entrance, index + 3)) {
                 PopularDestinationRow(
                     dest = dest,
                     mr = mr,
@@ -1895,7 +1880,8 @@ private fun RecentTripRow(
     entry: RouteHistoryEntry,
     s: Strings,
     mr: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val origin = if (mr) entry.originNameMr.ifBlank { entry.originNameEn } else entry.originNameEn
     val dest = if (mr) entry.destNameMr.ifBlank { entry.destNameEn } else entry.destNameEn
@@ -1910,7 +1896,7 @@ private fun RecentTripRow(
         shape = RoundedCornerShape(14.dp),
         color = TransitColors.Canvas,
         border = BorderStroke(1.dp, TransitColors.Border),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
                 contentDescription = if (subtitle.isBlank()) title else "$title. $subtitle"
@@ -2130,6 +2116,7 @@ private fun OptionsStepSheet(
     var flightExpanded by remember { mutableStateOf(false) }
     var showVehiclePicker by remember { mutableStateOf(false) }
     var showTimetable by remember { mutableStateOf(false) }
+    val entrance = rememberEntrance()
 
     val originPlace = remember(req.originPlaceId, st.dataset) { vm.currentOriginPlace() }
     val destPlace = remember(req.destinationPlaceId, st.dataset) { vm.currentDestinationPlace() }
@@ -2503,12 +2490,13 @@ private fun OptionsStepSheet(
                         color = TransitColors.Muted
                     )
                 }
-                items(
+                itemsIndexed(
                     items = busOptions,
-                    key = { it.journeyId },
-                    contentType = { "bus_option_card" }
-                ) { option ->
+                    key = { _, it -> it.journeyId },
+                    contentType = { _, _ -> "bus_option_card" }
+                ) { index, option ->
                     BusOptionCard(
+                        modifier = Modifier.settleIn(entrance, index + 2).pressScale(),
                         option = option,
                         s = s,
                         mr = mr,
@@ -2824,6 +2812,7 @@ private fun OptionsStepSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
+                            .pressScale()
                     ) {
                         Text(
                             text = s.startTrip,
@@ -3070,30 +3059,50 @@ private fun ObjectiveSegmentedBar(
         color = TransitColors.SurfaceSubtle,
         modifier = modifier.height(44.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            SegmentedTabItem(
-                label = cheapestLabel,
-                active = selected == RouteObjective.CHEAPEST,
-                onClick = { onSelect(RouteObjective.CHEAPEST) },
-                modifier = Modifier.weight(1f)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(3.dp)) {
+            val index = when (selected) {
+                RouteObjective.CHEAPEST -> 0
+                RouteObjective.LEAST_WALKING -> 1
+                RouteObjective.FASTEST -> 2
+            }
+            val tabWidth = (maxWidth - 4.dp) / 3
+            val thumbX by animateDpAsState(
+                targetValue = (tabWidth + 2.dp) * index,
+                animationSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
+                label = "segThumb"
             )
-            SegmentedTabItem(
-                label = comfortableLabel,
-                active = selected == RouteObjective.LEAST_WALKING,
-                onClick = { onSelect(RouteObjective.LEAST_WALKING) },
-                modifier = Modifier.weight(1f)
-            )
-            SegmentedTabItem(
-                label = fastestLabel,
-                active = selected == RouteObjective.FASTEST,
-                onClick = { onSelect(RouteObjective.FASTEST) },
-                modifier = Modifier.weight(1f)
-            )
+            Surface(
+                shape = RoundedCornerShape(11.dp),
+                color = TransitColors.Card,
+                shadowElevation = 2.dp,
+                modifier = Modifier
+                    .graphicsLayer { translationX = thumbX.toPx() }
+                    .width(tabWidth)
+                    .fillMaxHeight()
+            ) {}
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                SegmentedTabItem(
+                    label = cheapestLabel,
+                    active = selected == RouteObjective.CHEAPEST,
+                    onClick = { onSelect(RouteObjective.CHEAPEST) },
+                    modifier = Modifier.weight(1f)
+                )
+                SegmentedTabItem(
+                    label = comfortableLabel,
+                    active = selected == RouteObjective.LEAST_WALKING,
+                    onClick = { onSelect(RouteObjective.LEAST_WALKING) },
+                    modifier = Modifier.weight(1f)
+                )
+                SegmentedTabItem(
+                    label = fastestLabel,
+                    active = selected == RouteObjective.FASTEST,
+                    onClick = { onSelect(RouteObjective.FASTEST) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -3105,26 +3114,15 @@ private fun SegmentedTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (active) TransitColors.Card else Color.Transparent,
-        animationSpec = tween(170),
-        label = "segTabBg"
-    )
     val ink by animateColorAsState(
         targetValue = if (active) TransitColors.Obsidian else TransitColors.Muted,
         animationSpec = tween(170),
         label = "segTabInk"
     )
-    val elevation by animateDpAsState(
-        targetValue = if (active) 2.dp else 0.dp,
-        animationSpec = tween(170),
-        label = "segTabElev"
-    )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(11.dp),
-        color = bg,
-        shadowElevation = elevation,
+        color = Color.Transparent,
         modifier = modifier
             .fillMaxHeight()
             .semantics {
@@ -3590,7 +3588,8 @@ private fun BusOptionCard(
     s: Strings,
     mr: Boolean,
     selected: Boolean,
-    onSelect: () -> Unit
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val stop = if (mr) option.boardStopNameMr else option.boardStopNameEn
     val access = when {
@@ -3618,7 +3617,7 @@ private fun BusOptionCard(
         shape = RoundedCornerShape(16.dp),
         color = rowBg,
         border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .semantics(mergeDescendants = true) {

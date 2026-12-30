@@ -8,6 +8,7 @@ class Strings(val lang: AppLanguage) {
     private fun t(en: String, m: String) = if (mr) m else en
 
     val appName get() = "Logix Transit"
+    val splashTagline get() = t("Every way across the city", "शहरात कुठेही, योग्य मार्गाने")
     val citySubtitle get() = t("Chhatrapati Sambhajinagar", "छत्रपती संभाजीनगर")
     val langEn get() = "EN"
     val langMr get() = "मराठी"

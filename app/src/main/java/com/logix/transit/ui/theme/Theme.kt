@@ -14,40 +14,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Flagship Obsidian + Porcelain + Signature Emerald-Teal design system for Logix Transit.
- * Engineered for razor-sharp consistency, zero clashing rainbow hues, monochrome-tonal
- * iconography, outdoor Indian sunlight legibility (WCAG AAA ink on porcelain, crisp
- * white & luminous mint-teal on obsidian), and clean Devanagari typography.
+ * Light palette: neutral charcoal on warm white with one green accent. Bright lime appears only
+ * on charcoal; the deeper green carries text and lines on white. Older token names are kept.
  */
 object TransitColors {
-    val Obsidian = Color(0xFF0B1120)
-    val Ink = Color(0xFF0F172A)
-    val Muted = Color(0xFF475569)
-    val Subtle = Color(0xFF64748B)
+    val Obsidian = Color(0xFF171717)
+    val Ink = Color(0xFF171717)
+    val Muted = Color(0xFF525252)
+    val Subtle = Color(0xFF6B6B6B)
 
-    val Canvas = Color(0xFFF6F8FB)
-    val Surface = Color(0xFFF6F8FB)
+    val Canvas = Color(0xFFF7F7F5)
+    val Surface = Color(0xFFF7F7F5)
     val Card = Color(0xFFFFFFFF)
     val CardElevated = Color(0xFFFFFFFF)
-    val SurfaceSubtle = Color(0xFFEEF2F6)
-    val ChipBg = Color(0xFFEEF2F6)
-    val Border = Color(0xFFE2E8F0)
-    val BorderStrong = Color(0xFFCBD5E1)
+    val SurfaceSubtle = Color(0xFFEFEFEC)
+    val ChipBg = Color(0xFFEFEFEC)
+    val Border = Color(0xFFE4E4E0)
+    val BorderStrong = Color(0xFFCFCFCA)
 
-    val Teal = Color(0xFF0F766E)
-    val TealDark = Color(0xFF115E59)
-    val TealTint = Color(0xFFE6F4F1)
-    val TealContainer = Color(0xFFCCFBF1)
+    val Teal = Color(0xFF3B7312)
+    val TealDark = Color(0xFF2C570D)
+    val TealTint = Color(0xFFEFFBE2)
+    val TealContainer = Color(0xFFDDFBBD)
 
-    val OlaLime = Color(0xFF2DD4BF)
-    val OlaLimeSoft = Color(0xFFE6F7F5)
-    val OlaGreen = Color(0xFF0F766E)
-    val OlaGreenTint = Color(0xFFE6F4F1)
+    val OlaLime = Color(0xFFB1FA63)
+    val OlaLimeSoft = Color(0xFFEFFBE2)
+    val OlaGreen = Color(0xFF3B7312)
+    val OlaGreenTint = Color(0xFFEFFBE2)
 
-    val Walk = Color(0xFF0F172A)
-    val WalkTint = Color(0xFFEEF2F6)
-    val Auto = Color(0xFF0F766E)
-    val AutoTint = Color(0xFFE6F4F1)
+    val Walk = Color(0xFF171717)
+    val WalkTint = Color(0xFFEFEFEC)
+    val Auto = Color(0xFF3B7312)
+    val AutoTint = Color(0xFFEFFBE2)
 
     val OlaAmber = Color(0xFFB45309)
     val Origin = Color(0xFF10B981)
@@ -56,15 +54,15 @@ object TransitColors {
     val WarnInk = Color(0xFF92400E)
     val AlertBg = Color(0xFFFFF1F2)
 
-    val IconBg = Color(0xFFF1F5F9)
-    val IconTint = Color(0xFF0F172A)
+    val IconBg = Color(0xFFF1F1EE)
+    val IconTint = Color(0xFF171717)
 }
 
 private val Scheme = lightColorScheme(
     primary = TransitColors.Teal,
     onPrimary = Color.White,
     primaryContainer = TransitColors.TealContainer,
-    onPrimaryContainer = Color(0xFF042F2E),
+    onPrimaryContainer = Color(0xFF16300A),
     secondary = TransitColors.Obsidian,
     onSecondary = Color.White,
     secondaryContainer = TransitColors.TealTint,
@@ -82,7 +80,7 @@ private val Scheme = lightColorScheme(
     surfaceContainerLowest = TransitColors.CardElevated,
     surfaceContainerLow = TransitColors.Canvas,
     surfaceContainer = TransitColors.ChipBg,
-    surfaceContainerHigh = Color(0xFFEAEFF5),
+    surfaceContainerHigh = Color(0xFFEAEAE6),
     surfaceContainerHighest = TransitColors.Border,
     outline = TransitColors.BorderStrong,
     outlineVariant = TransitColors.Border,

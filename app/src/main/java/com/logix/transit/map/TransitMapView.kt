@@ -238,9 +238,9 @@ fun TransitMapView(
                 PropertyFactory.circleStrokeWidth(2.5f)
             )
             s.getLayerAs<LineLayer>("logix-unsel-fill")?.setProperties(
-                PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineOpacity(0.72f))
+                PropertyFactory.lineColor("#9A9A95"), PropertyFactory.lineOpacity(0.72f))
             s.getLayerAs<LineLayer>("logix-bus-fill")?.setProperties(
-                PropertyFactory.lineColor("#14B8A6"), PropertyFactory.lineOpacity(1.0f))
+                PropertyFactory.lineColor("#62A82A"), PropertyFactory.lineOpacity(1.0f))
             s.getLayerAs<LineLayer>("logix-walk")?.setProperties(
                 PropertyFactory.lineColor("#38BDF8"))
             s.getLayerAs<LineLayer>("logix-auto")?.setProperties(
@@ -253,13 +253,13 @@ fun TransitMapView(
                 PropertyFactory.circleStrokeWidth(2f)
             )
             s.getLayerAs<LineLayer>("logix-unsel-fill")?.setProperties(
-                PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineOpacity(0.55f))
+                PropertyFactory.lineColor("#9A9A95"), PropertyFactory.lineOpacity(0.55f))
             s.getLayerAs<LineLayer>("logix-bus-fill")?.setProperties(
-                PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineOpacity(1.0f))
+                PropertyFactory.lineColor("#3B7312"), PropertyFactory.lineOpacity(1.0f))
             s.getLayerAs<LineLayer>("logix-walk")?.setProperties(
-                PropertyFactory.lineColor("#0F172A"))
+                PropertyFactory.lineColor("#171717"))
             s.getLayerAs<LineLayer>("logix-auto")?.setProperties(
-                PropertyFactory.lineColor("#0D9488"))
+                PropertyFactory.lineColor("#4E8F1D"))
         }
     }
 
@@ -321,16 +321,16 @@ private fun registerOverlays(s: Style) {
     )
     if (s.getLayer("logix-unsel-casing") == null) {
         s.addLayer(LineLayer("logix-unsel-casing", SRC_UNSEL).withProperties(
-            PropertyFactory.lineColor("#CBD5E1"), PropertyFactory.lineWidth(routeWidth(3f, 7f)),
+            PropertyFactory.lineColor("#CFCFCA"), PropertyFactory.lineWidth(routeWidth(3f, 7f)),
             PropertyFactory.lineOpacity(0.48f), *round))
     }
     if (s.getLayer("logix-unsel-fill") == null) {
         s.addLayer(LineLayer("logix-unsel-fill", SRC_UNSEL).withProperties(
-            PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineWidth(routeWidth(1.8f, 4.5f)), PropertyFactory.lineOpacity(0.62f), *round))
+            PropertyFactory.lineColor("#9A9A95"), PropertyFactory.lineWidth(routeWidth(1.8f, 4.5f)), PropertyFactory.lineOpacity(0.62f), *round))
     }
     if (s.getLayer("logix-bus-shadow") == null) {
         s.addLayer(LineLayer("logix-bus-shadow", SRC_BUS).withProperties(
-            PropertyFactory.lineColor("#0B1120"), PropertyFactory.lineWidth(routeWidth(7f, 14f)),
+            PropertyFactory.lineColor("#171717"), PropertyFactory.lineWidth(routeWidth(7f, 14f)),
             PropertyFactory.lineOpacity(0.18f), PropertyFactory.lineBlur(3f), *round))
     }
     if (s.getLayer("logix-bus-casing") == null) {
@@ -339,7 +339,7 @@ private fun registerOverlays(s: Style) {
     }
     if (s.getLayer("logix-bus-fill") == null) {
         s.addLayer(LineLayer("logix-bus-fill", SRC_BUS).withProperties(
-            PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineWidth(routeWidth(3f, 6.5f)), PropertyFactory.lineOpacity(1f), *round))
+            PropertyFactory.lineColor("#3B7312"), PropertyFactory.lineWidth(routeWidth(3f, 6.5f)), PropertyFactory.lineOpacity(1f), *round))
     }
     if (s.getLayer("logix-walk") == null) {
         // Dash spacing scales with stroke width. A second dotted layer drifts out
@@ -348,14 +348,14 @@ private fun registerOverlays(s: Style) {
             PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(routeWidth(4f, 7f)),
             PropertyFactory.lineOpacity(0.64f), *round))
         s.addLayer(LineLayer("logix-walk", SRC_WALK).withProperties(
-            PropertyFactory.lineColor("#0F172A"), PropertyFactory.lineWidth(routeWidth(2.2f, 4f)),
+            PropertyFactory.lineColor("#171717"), PropertyFactory.lineWidth(routeWidth(2.2f, 4f)),
             PropertyFactory.lineDasharray(arrayOf(0.01f, 1.8f)), *round))
     }
     if (s.getLayer("logix-auto") == null) {
         s.addLayer(LineLayer("logix-auto-casing", SRC_AUTO).withProperties(
             PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(routeWidth(4.5f, 8f)), *round))
         s.addLayer(LineLayer("logix-auto", SRC_AUTO).withProperties(
-            PropertyFactory.lineColor("#0D9488"), PropertyFactory.lineWidth(routeWidth(2.8f, 5f)), *round))
+            PropertyFactory.lineColor("#4E8F1D"), PropertyFactory.lineWidth(routeWidth(2.8f, 5f)), *round))
     }
     if (s.getLayer("logix-stops") == null) {
         s.addLayer(CircleLayer("logix-stops", SRC_STOPS).withProperties(
@@ -367,7 +367,7 @@ private fun registerOverlays(s: Style) {
             PropertyFactory.circleColor(
                 Expression.match(
                     Expression.get("kind"),
-                    Expression.color(AColor.parseColor("#0F766E")),
+                    Expression.color(AColor.parseColor("#3B7312")),
                     Expression.stop("origin", Expression.color(AColor.parseColor("#16A34A"))),
                     Expression.stop("dest", Expression.color(AColor.parseColor("#DC2626")))
                 )

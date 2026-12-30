@@ -90,9 +90,9 @@ internal class RideScanCover(private val service: AccessibilityService, private 
 
     companion object {
         private const val MARKER = "Logix fare comparison in progress"
-        private val INK = Color.rgb(11, 16, 32)
-        private val MUTED = Color.rgb(71, 85, 105)
-        private val TEAL = Color.rgb(15, 118, 110)
+        private val INK = Color.rgb(23, 23, 23)
+        private val MUTED = Color.rgb(82, 82, 82)
+        private val TEAL = Color.rgb(59, 115, 18)
 
         /** Touching the cover briefly makes it the active window. That is not the user leaving. */
         fun isCover(root: AccessibilityNodeInfo?): Boolean = root?.contentDescription?.toString() == MARKER

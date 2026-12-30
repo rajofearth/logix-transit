@@ -31,16 +31,16 @@ import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.ui.theme.TransitColors
 
 // Hoisted brand palette constants (zero per-frame allocations)
-private val SmartBusTeal = Color(0xFF0F766E)
-private val SmartBusMint = Color(0xFF2DD4BF)
-private val BrandObsidian = Color(0xFF0B1120)
+private val SmartBusTeal = Color(0xFF3B7312)
+private val SmartBusMint = Color(0xFFB1FA63)
+private val BrandObsidian = Color(0xFF171717)
 private val OlaElectricLime = Color(0xFFD9F93D)
 private val RapidoYellow = Color(0xFFFACC15)
 private val UberBlack = Color(0xFF000000)
-private val WalkSlate = Color(0xFFEEF2F6)
-private val FlightMidnight = Color(0xFF0F172A)
-private val FlightMint = Color(0xFF2DD4BF)
-private val OwnVehicleSlate = Color(0xFF0F172A)
+private val WalkSlate = Color(0xFFEFEFEC)
+private val FlightMidnight = Color(0xFF171717)
+private val FlightMint = Color(0xFFB1FA63)
+private val OwnVehicleSlate = Color(0xFF171717)
 
 private const val SquircleRadiusRatio = 0.28f
 

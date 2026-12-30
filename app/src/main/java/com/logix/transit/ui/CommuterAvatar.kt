@@ -29,21 +29,21 @@ private val RingGradientColors = listOf(
     TransitColors.Obsidian
 )
 private val BackdropGradientColors = listOf(
-    Color(0xFF070D1A),
+    Color(0xFF111111),
     TransitColors.Obsidian,
-    Color(0xFF0E3B3C)
+    Color(0xFF22350F)
 )
 private val AuroraGlowColors = listOf(
-    Color(0x702DD4BF),
-    Color(0x280F766E),
+    Color(0x70B1FA63),
+    Color(0x283B7312),
     Color.Transparent
 )
 private val JacketGradientColors = listOf(
-    Color(0xFF1E293B),
-    Color(0xFF0B1120)
+    Color(0xFF2B2B2B),
+    Color(0xFF171717)
 )
 private val ScarfGradientColors = listOf(
-    Color(0xFF14B8A6),
+    Color(0xFF62A82A),
     TransitColors.Teal,
     TransitColors.TealDark
 )
@@ -52,7 +52,7 @@ private val FaceGradientColors = listOf(
     Color(0xFFE7A97E)
 )
 private val HairGradientColors = listOf(
-    Color(0xFF1E293B),
+    Color(0xFF2B2B2B),
     TransitColors.Obsidian
 )
 private val OnlineGlowColors = listOf(
@@ -63,18 +63,18 @@ private val OnlineGlowColors = listOf(
 private val EarSkinColor = Color(0xFFE5A87D)
 private val NeckSkinColor = Color(0xFFD69469)
 private val ChinShadowColor = Color(0x387C3F23)
-private val JacketRimColor = Color(0x4D2DD4BF)
-private val JacketSeamColor = Color(0xFF334155)
-private val ScarfHighlightColor = Color(0xCC2DD4BF)
-private val HairSheenColor = Color(0x662DD4BF)
-private val LensFillColor = Color(0xFF0B1120)
-private val LensRimColor = Color(0xFF334155)
-private val LensGlintPrimary = Color(0xD92DD4BF)
+private val JacketRimColor = Color(0x4DB1FA63)
+private val JacketSeamColor = Color(0xFF404040)
+private val ScarfHighlightColor = Color(0xCCB1FA63)
+private val HairSheenColor = Color(0x66B1FA63)
+private val LensFillColor = Color(0xFF171717)
+private val LensRimColor = Color(0xFF404040)
+private val LensGlintPrimary = Color(0xD9B1FA63)
 private val LensGlintSecondary = Color(0x73FFFFFF)
 private val SmileColor = Color(0xFF8C4E32)
-private val AuroraRimColor = Color(0x522DD4BF)
+private val AuroraRimColor = Color(0x52B1FA63)
 private val InnerGlassRimColor = Color(0x2EFFFFFF)
-private val OnlineDotSpecColor = Color(0xB3A7F3D0)
+private val OnlineDotSpecColor = Color(0xB3DDFBBD)
 
 /**
  * Custom illustrated geometric commuter portrait avatar engineered for Logix Transit's
