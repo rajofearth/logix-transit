@@ -1,0 +1,760 @@
+{
+  "places": [
+    {
+      "id": "place_railway_station",
+      "nameEn": "Railway Station",
+      "nameMr": "रेल्वे स्टेशन",
+      "aliases": [
+        "Aurangabad Railway Station",
+        "Chhatrapati Sambhajinagar Railway Station",
+        "Station",
+        "AWB",
+        "CPSN",
+        "रेल्वे स्थानक"
+      ],
+      "category": "transit_hub",
+      "lat": 19.860533,
+      "lon": 75.310704,
+      "nearestStopIds": [
+        "stop_railway_station"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_cbs",
+      "nameEn": "Central Bus Stand (CBS)",
+      "nameMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "aliases": [
+        "CBS",
+        "Central Bus Stand",
+        "ST Stand",
+        "MSRTC Bus Stand",
+        "सीबीएस",
+        "एसटी स्टँड"
+      ],
+      "category": "transit_hub",
+      "lat": 19.880991,
+      "lon": 75.31671,
+      "nearestStopIds": [
+        "stop_cbs"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_cidco",
+      "nameEn": "CIDCO Bus Stand",
+      "nameMr": "सिडको बस स्थानक",
+      "aliases": [
+        "CIDCO",
+        "CIDCO Bus Stand",
+        "CIDCO Cannaught",
+        "Connaught Place",
+        "सिडको"
+      ],
+      "category": "transit_hub",
+      "lat": 19.875452,
+      "lon": 75.367082,
+      "nearestStopIds": [
+        "stop_cidco"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_prozone_mall",
+      "nameEn": "Prozone Mall",
+      "nameMr": "प्रोझोन मॉल",
+      "aliases": [
+        "Prozone",
+        "Prozone Mall",
+        "API Corner",
+        "प्रोझोन",
+        "प्रोझोन मॉल"
+      ],
+      "category": "shopping",
+      "lat": 19.876813,
+      "lon": 75.372165,
+      "nearestStopIds": [
+        "stop_prozone",
+        "stop_cidco"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_airport",
+      "nameEn": "Chhatrapati Sambhajinagar Airport",
+      "nameMr": "छत्रपती संभाजीनगर विमानतळ",
+      "aliases": [
+        "Airport",
+        "Aurangabad Airport",
+        "Chikalthana Airport",
+        "IXU",
+        "विमानतळ",
+        "एअरपोर्ट"
+      ],
+      "category": "transit_hub",
+      "lat": 19.869543,
+      "lon": 75.396569,
+      "nearestStopIds": [
+        "stop_airport"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_bamu",
+      "nameEn": "Dr. BAMU University",
+      "nameMr": "डॉ. बामू विद्यापीठ",
+      "aliases": [
+        "Dr. BAMU",
+        "BAMU",
+        "Babasaheb Ambedkar Marathwada University",
+        "University",
+        "डॉ. बामू",
+        "विद्यापीठ"
+      ],
+      "category": "education",
+      "lat": 19.901781,
+      "lon": 75.310089,
+      "nearestStopIds": [
+        "stop_bamu"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_maqbara",
+      "nameEn": "Bibi Ka Maqbara",
+      "nameMr": "बीबी का मकबरा",
+      "aliases": [
+        "Bibi Ka Maqbara",
+        "Maqbara",
+        "Mini Taj",
+        "बीबी का मकबरा",
+        "मकबरा"
+      ],
+      "category": "heritage",
+      "lat": 19.901442,
+      "lon": 75.320233,
+      "nearestStopIds": [
+        "stop_maqbara"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_caves",
+      "nameEn": "Aurangabad Caves",
+      "nameMr": "औरंगाबाद लेणी",
+      "aliases": [
+        "Caves",
+        "Aurangabad Caves",
+        "Sambhajinagar Caves",
+        "लेणी",
+        "बौद्ध लेणी"
+      ],
+      "category": "heritage",
+      "lat": 19.917221,
+      "lon": 75.311995,
+      "nearestStopIds": [
+        "stop_caves"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_ghati_hospital",
+      "nameEn": "Ghati Hospital (GMCH)",
+      "nameMr": "घाटी रुग्णालय (शासकीय वैद्यकीय महाविद्यालय)",
+      "aliases": [
+        "Ghati",
+        "Ghati Hospital",
+        "GMCH",
+        "Government Medical College",
+        "Panchakki",
+        "घाटी",
+        "घाटी रुग्णालय",
+        "घाटी हॉस्पिटल"
+      ],
+      "category": "hospital",
+      "lat": 19.8888,
+      "lon": 75.3189,
+      "nearestStopIds": [
+        "stop_mill_corner",
+        "stop_cbs"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_mgm_hospital",
+      "nameEn": "MGM Hospital & University",
+      "nameMr": "एमजीएम रुग्णालय आणि विद्यापीठ",
+      "aliases": [
+        "MGM",
+        "MGM Hospital",
+        "MGM University",
+        "MGM College",
+        "एमजीएम",
+        "एमजीएम हॉस्पिटल"
+      ],
+      "category": "hospital",
+      "lat": 19.8789,
+      "lon": 75.3568,
+      "nearestStopIds": [
+        "stop_seven_hill",
+        "stop_high_court"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_dhoot_hospital",
+      "nameEn": "Dhoot Hospital",
+      "nameMr": "धूत रुग्णालय",
+      "aliases": [
+        "Dhoot Hospital",
+        "Seth Nandlal Dhoot Hospital",
+        "धूत हॉस्पिटल",
+        "धूत रुग्णालय"
+      ],
+      "category": "hospital",
+      "lat": 19.871705,
+      "lon": 75.387108,
+      "nearestStopIds": [
+        "stop_dhoot_hospital"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_kranti_chowk",
+      "nameEn": "Kranti Chowk",
+      "nameMr": "क्रांती चौक",
+      "aliases": [
+        "Kranti Chowk",
+        "Kranti",
+        "क्रांती चौक"
+      ],
+      "category": "landmark",
+      "lat": 19.873306,
+      "lon": 75.328578,
+      "nearestStopIds": [
+        "stop_kranti_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_aurangpura",
+      "nameEn": "Aurangpura",
+      "nameMr": "औरंगपुरा",
+      "aliases": [
+        "Aurangpura",
+        "Nirala Bazar",
+        "Gulmandi",
+        "औरंगपुरा",
+        "गुलमंडी",
+        "निराला बाजार"
+      ],
+      "category": "market",
+      "lat": 19.880929,
+      "lon": 75.329318,
+      "nearestStopIds": [
+        "stop_aurangpura"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_paithan_gate",
+      "nameEn": "Paithan Gate",
+      "nameMr": "पैठण गेट",
+      "aliases": [
+        "Paithan Gate",
+        "Gulmandi Market",
+        "पैठण गेट"
+      ],
+      "category": "market",
+      "lat": 19.8786,
+      "lon": 75.3274,
+      "nearestStopIds": [
+        "stop_aurangpura",
+        "stop_kranti_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_waluj_midc",
+      "nameEn": "Waluj MIDC",
+      "nameMr": "वाळूज एमआयडीसी",
+      "aliases": [
+        "Waluj",
+        "Waluj MIDC",
+        "Waluj Industrial Area",
+        "वाळूज",
+        "वाळूज एमआयडीसी"
+      ],
+      "category": "industrial",
+      "lat": 19.845953,
+      "lon": 75.242357,
+      "nearestStopIds": [
+        "stop_waluj",
+        "stop_more_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_ranjangaon",
+      "nameEn": "Ranjangaon Shenpunji",
+      "nameMr": "रांजणगाव शेणपुंजी",
+      "aliases": [
+        "Ranjangaon",
+        "Ranjangaon Shenpunji",
+        "रांजणगाव"
+      ],
+      "category": "industrial",
+      "lat": 19.840501,
+      "lon": 75.216829,
+      "nearestStopIds": [
+        "stop_ranjangaon"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_shendra_midc",
+      "nameEn": "Shendra MIDC (AURIC)",
+      "nameMr": "शेंद्रा एमआयडीसी (ऑरिक)",
+      "aliases": [
+        "Shendra",
+        "Shendra MIDC",
+        "AURIC",
+        "AURIC City",
+        "DMIC",
+        "शेंद्रा",
+        "ऑरिक"
+      ],
+      "category": "industrial",
+      "lat": 19.876898,
+      "lon": 75.492794,
+      "nearestStopIds": [
+        "stop_shendra_midc"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_daulatabad",
+      "nameEn": "Daulatabad Fort",
+      "nameMr": "दौलताबाद किल्ला",
+      "aliases": [
+        "Daulatabad",
+        "Devgiri",
+        "Devgiri Fort",
+        "Daulatabad Fort",
+        "दौलताबाद",
+        "देवगिरी किल्ला"
+      ],
+      "category": "heritage",
+      "lat": 19.939473,
+      "lon": 75.21997,
+      "nearestStopIds": [
+        "stop_daulatabad"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_harsul_t_point",
+      "nameEn": "Harsul T-Point",
+      "nameMr": "हर्सूल टी-पॉईंट",
+      "aliases": [
+        "Harsul",
+        "Harsul T Point",
+        "हर्सूल"
+      ],
+      "category": "neighborhood",
+      "lat": 19.914579,
+      "lon": 75.351866,
+      "nearestStopIds": [
+        "stop_harsul_t_point"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_seven_hill",
+      "nameEn": "Seven Hill",
+      "nameMr": "सेव्हन हिल",
+      "aliases": [
+        "Seven Hill",
+        "Seven Hills",
+        "Akashwani",
+        "सेव्हन हिल",
+        "आकाशवाणी"
+      ],
+      "category": "landmark",
+      "lat": 19.874157,
+      "lon": 75.352188,
+      "nearestStopIds": [
+        "stop_seven_hill"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_high_court",
+      "nameEn": "High Court Bench",
+      "nameMr": "उच्च न्यायालय खंडपीठ",
+      "aliases": [
+        "High Court",
+        "Bombay High Court",
+        "उच्च न्यायालय",
+        "हायकोर्ट"
+      ],
+      "category": "civic",
+      "lat": 19.87472,
+      "lon": 75.359445,
+      "nearestStopIds": [
+        "stop_high_court"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_collector_office",
+      "nameEn": "Collector Office",
+      "nameMr": "जिल्हाधिकारी कार्यालय",
+      "aliases": [
+        "Collector Office",
+        "Collectorate",
+        "Delhi Gate",
+        "जिल्हाधिकारी कार्यालय",
+        "दिल्ली गेट"
+      ],
+      "category": "civic",
+      "lat": 19.895664,
+      "lon": 75.336696,
+      "nearestStopIds": [
+        "stop_collector_office"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_tv_center",
+      "nameEn": "TV Center (Hudco)",
+      "nameMr": "टीव्ही सेंटर (हडको)",
+      "aliases": [
+        "TV Center",
+        "TV Centre",
+        "Hudco",
+        "टीव्ही सेंटर",
+        "हडको"
+      ],
+      "category": "neighborhood",
+      "lat": 19.892,
+      "lon": 75.3545,
+      "nearestStopIds": [
+        "stop_tv_center"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_sutgirni_chowk",
+      "nameEn": "Sutgirni Chowk",
+      "nameMr": "सूतगिरणी चौक",
+      "aliases": [
+        "Sutgirni",
+        "Sutgirni Chowk",
+        "Garkheda",
+        "सूतगिरणी चौक",
+        "गारखेडा"
+      ],
+      "category": "neighborhood",
+      "lat": 19.859043,
+      "lon": 75.34615,
+      "nearestStopIds": [
+        "stop_sutgirni_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_darga",
+      "nameEn": "Darga Chowk",
+      "nameMr": "दर्गा चौक",
+      "aliases": [
+        "Darga",
+        "Shahnoor Miya Dargah",
+        "दर्गा",
+        "दर्गा चौक"
+      ],
+      "category": "landmark",
+      "lat": 19.858699,
+      "lon": 75.334554,
+      "nearestStopIds": [
+        "stop_darga"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_mit_college",
+      "nameEn": "MIT College (Satara Parisar)",
+      "nameMr": "एमआयटी कॉलेज (सातारा परिसर)",
+      "aliases": [
+        "MIT",
+        "MIT College",
+        "Maharashtra Institute of Technology",
+        "Beed Bypass MIT",
+        "एमआयटी",
+        "एमआयटी कॉलेज"
+      ],
+      "category": "education",
+      "lat": 19.8492,
+      "lon": 75.3216,
+      "nearestStopIds": [
+        "stop_govt_polytechnic",
+        "stop_railway_station"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_geca",
+      "nameEn": "Government College of Engineering (GECA)",
+      "nameMr": "शासकीय अभियांत्रिकी महाविद्यालय",
+      "aliases": [
+        "GECA",
+        "Govt Engineering College",
+        "Government Polytechnic",
+        "Osmanpura",
+        "शासकीय अभियांत्रिकी महाविद्यालय",
+        "उस्मानपुरा"
+      ],
+      "category": "education",
+      "lat": 19.8585,
+      "lon": 75.324,
+      "nearestStopIds": [
+        "stop_govt_polytechnic"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_mahavir_chowk",
+      "nameEn": "Mahavir Chowk (Baba Petrol Pump)",
+      "nameMr": "महावीर चौक (बाबा पेट्रोल पंप)",
+      "aliases": [
+        "Mahavir Chowk",
+        "Baba Petrol Pump",
+        "महावीर चौक",
+        "बाबा पेट्रोल पंप"
+      ],
+      "category": "landmark",
+      "lat": 19.873868,
+      "lon": 75.316119,
+      "nearestStopIds": [
+        "stop_mahavir_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_bajaj_nagar",
+      "nameEn": "Bajaj Nagar",
+      "nameMr": "बजाज नगर",
+      "aliases": [
+        "Bajaj Nagar",
+        "Bajaj Auto",
+        "बजाज नगर"
+      ],
+      "category": "neighborhood",
+      "lat": 19.847,
+      "lon": 75.252,
+      "nearestStopIds": [
+        "stop_bajaj_nagar"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_chikalthana",
+      "nameEn": "Chikalthana",
+      "nameMr": "चिकलठाणा",
+      "aliases": [
+        "Chikalthana",
+        "Chikalthana MIDC",
+        "चिकलठाणा"
+      ],
+      "category": "neighborhood",
+      "lat": 19.8725,
+      "lon": 75.409,
+      "nearestStopIds": [
+        "stop_chikalthana"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_kanchanwadi",
+      "nameEn": "Kanchanwadi",
+      "nameMr": "कांचनवाडी",
+      "aliases": [
+        "Kanchanwadi",
+        "Paithan Road",
+        "कांचनवाडी"
+      ],
+      "category": "neighborhood",
+      "lat": 19.826,
+      "lon": 75.312,
+      "nearestStopIds": [
+        "stop_kanchanwadi"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_nagar_naka",
+      "nameEn": "Nagar Naka (Cantonment)",
+      "nameMr": "नगर नाका (छावणी)",
+      "aliases": [
+        "Nagar Naka",
+        "Chhavani",
+        "Cantonment",
+        "नगर नाका",
+        "छावणी"
+      ],
+      "category": "landmark",
+      "lat": 19.876347,
+      "lon": 75.301446,
+      "nearestStopIds": [
+        "stop_nagar_naka"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_deolai_chowk",
+      "nameEn": "Deolai Chowk",
+      "nameMr": "देवळाई चौक",
+      "aliases": [
+        "Deolai",
+        "Deolai Chowk",
+        "Beed Bypass",
+        "देवळाई"
+      ],
+      "category": "neighborhood",
+      "lat": 19.852,
+      "lon": 75.357,
+      "nearestStopIds": [
+        "stop_deolai_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_kamgar_chowk",
+      "nameEn": "Kamgar Chowk (N-2 CIDCO)",
+      "nameMr": "कामगार चौक (एन-२ सिडको)",
+      "aliases": [
+        "Kamgar Chowk",
+        "N-2 CIDCO",
+        "Mukundwadi",
+        "कामगार चौक",
+        "मुकुंदवाडी"
+      ],
+      "category": "neighborhood",
+      "lat": 19.869364,
+      "lon": 75.367081,
+      "nearestStopIds": [
+        "stop_kamgar_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_ambedkar_chowk",
+      "nameEn": "Ambedkar Chowk (Hudco)",
+      "nameMr": "आंबेडकर चौक (हडको)",
+      "aliases": [
+        "Ambedkar Chowk",
+        "Hudco Corner",
+        "आंबेडकर चौक"
+      ],
+      "category": "neighborhood",
+      "lat": 19.898178,
+      "lon": 75.362347,
+      "nearestStopIds": [
+        "stop_ambedkar_chowk"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_karmad",
+      "nameEn": "Karmad",
+      "nameMr": "करमाड",
+      "aliases": [
+        "Karmad",
+        "करमाड"
+      ],
+      "category": "neighborhood",
+      "lat": 19.87008,
+      "lon": 75.540576,
+      "nearestStopIds": [
+        "stop_karmad"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_siddharth_garden",
+      "nameEn": "Siddharth Garden & Zoo",
+      "nameMr": "सिद्धार्थ उद्यान आणि प्राणीसंग्रहालय",
+      "aliases": [
+        "Siddharth Garden",
+        "Zoo",
+        "Siddharth Zoo",
+        "सिद्धार्थ गार्डन",
+        "सिद्धार्थ उद्यान"
+      ],
+      "category": "landmark",
+      "lat": 19.8823,
+      "lon": 75.3156,
+      "nearestStopIds": [
+        "stop_cbs",
+        "stop_mill_corner"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    },
+    {
+      "id": "place_panchakki",
+      "nameEn": "Panchakki (Water Mill)",
+      "nameMr": "पाणचक्की",
+      "aliases": [
+        "Panchakki",
+        "Water Mill",
+        "पाणचक्की"
+      ],
+      "category": "heritage",
+      "lat": 19.8887,
+      "lon": 75.3158,
+      "nearestStopIds": [
+        "stop_mill_corner",
+        "stop_cbs"
+      ],
+      "source": "OpenStreetMap (ODbL) & ASCDCL Smart City Bus",
+      "verifiedDate": "2026-12-01"
+    }
+  ]
+}

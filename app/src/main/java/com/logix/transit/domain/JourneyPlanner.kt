@@ -1,0 +1,585 @@
+package com.logix.transit.domain
+
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Deterministic offline journey planner (round-based, RAPTOR style, bounded labels).
+ *
+ * Bus leg timing contract: BusLeg.departMinutes is the actual bus departure at the board stop,
+ * BusLeg.waitMinutes is time spent at the stop before it (incl. 4 min transfer buffer).
+ * Journey.departMinutes is when the rider leaves the origin place.
+ */
+class JourneyPlanner(val dataset: TransitDataset) {
+
+    companion object {
+        const val WALK_ACCESS_MAX_M = 1500
+        const val WALK_ONLY_MAX_M = 2500
+        const val AUTO_FEEDER_MIN_M = 300
+        const val AUTO_FEEDER_MAX_M = 4500
+        const val AUTO_DIRECT_MIN_M = 400
+        const val TRANSFER_RADIUS_M = 400
+        const val TRANSFER_BUFFER_MIN = 4
+        const val BUS_FALLBACK_KMH = 20.0
+        const val SAME_PLACE_M = 75
+        const val MIN_WALK_LEG_M = 20
+        const val MAX_WALK_LINKS = 10
+        const val MAX_AUTO_LINKS = 8
+        const val LABELS_PER_STOP = 4
+        const val MAX_HUBS = 25
+        const val ARRIVE_BY_WINDOW_MIN = 120
+        const val ARRIVE_BY_STEP_MIN = 15
+
+        private fun key(a: String, b: String) = "$a|$b"
+    }
+
+    private class RouteData(val route: TransitRoute, val stops: List<Stop>, val cumMin: IntArray, val cumM: IntArray) {
+        val size: Int get() = stops.size
+    }
+
+    private class Neighbor(val stop: Stop, val meters: Int)
+
+    private class Link(
+        val stop: Stop,
+        val mode: TransitMode,
+        val meters: Int,
+        val minutes: Int,
+        val fareMin: Int,
+        val fareMax: Int
+    )
+
+    private class Departure(val depMinutes: Int, val waitMin: Int, val waitMax: Int, val eta: CertaintyLevel)
+
+    private sealed class Step {
+        class Access(val link: Link) : Step()
+        class Transfer(val from: Stop, val to: Stop, val meters: Int, val minutes: Int) : Step()
+        class Ride(val r: Int, val i: Int, val j: Int, val atStop: Int, val earliest: Int, val dep: Departure) : Step()
+    }
+
+    private class Partial(
+        val steps: List<Step>,
+        val arrive: Int,
+        val routesUsed: Set<Int>,
+        val lastRoute: Int,
+        val accessMode: TransitMode,
+        val fare: Int
+    )
+
+    private class Ctx(val request: JourneyRequest) {
+        var afterService = false
+    }
+
+    private val segMap: Map<String, SegmentTime> =
+        HashMap<String, SegmentTime>().apply { dataset.segmentTimes.forEach { put(key(it.fromStopId, it.toStopId), it) } }
+
+    private val routeData: List<RouteData> = dataset.routes.mapNotNull { route ->
+        val stops = route.orderedStopIds.mapNotNull { dataset.stopsById[it] }
+        if (stops.size < 2) return@mapNotNull null
+        val cumMin = IntArray(stops.size)
+        val cumM = IntArray(stops.size)
+        for (k in 1 until stops.size) {
+            val (m, mins) = segment(stops[k - 1], stops[k])
+            cumM[k] = cumM[k - 1] + m
+            cumMin[k] = cumMin[k - 1] + mins
+        }
+        RouteData(route, stops, cumMin, cumM)
+    }
+
+    /** stopId -> list of (routeIndex, stopIndexInRoute). */
+    private val routesAtStop: Map<String, List<Pair<Int, Int>>> =
+        HashMap<String, MutableList<Pair<Int, Int>>>().apply {
+            routeData.forEachIndexed { r, rd -> rd.stops.forEachIndexed { i, s -> getOrPut(s.id) { mutableListOf() } += r to i } }
+        }
+
+    /** Busiest interchange stops; 2-transfer search only changes buses here. */
+    private val hubs: Set<String> = routesAtStop.entries
+        .map { it.key to it.value.map { p -> p.first }.distinct().size }
+        .filter { it.second >= 2 }
+        .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+        .take(MAX_HUBS).map { it.first }.toSet()
+
+    private val neighbors: Map<String, List<Neighbor>> by lazy {
+        val served = routesAtStop.keys.mapNotNull { dataset.stopsById[it] }
+        val out = HashMap<String, MutableList<Neighbor>>()
+        for (x in served.indices) for (y in x + 1 until served.size) {
+            val a = served[x]
+            val b = served[y]
+            if (abs(a.lat - b.lat) > 0.005 || abs(a.lon - b.lon) > 0.005) continue
+            val h = GeoMath.haversineMeters(a.point, b.point)
+            if (h > TRANSFER_RADIUS_M) continue
+            val road = max(1, GeoMath.estimatedRoadMeters(a.point, b.point))
+            out.getOrPut(a.id) { mutableListOf() } += Neighbor(b, road)
+            out.getOrPut(b.id) { mutableListOf() } += Neighbor(a, road)
+        }
+        out
+    }
+
+    private fun segment(a: Stop, b: Stop): Pair<Int, Int> {
+        val seg = segMap[key(a.id, b.id)] ?: segMap[key(b.id, a.id)]
+        if (seg != null) return seg.distanceMeters to seg.durationMinutes.coerceAtLeast(1)
+        val m = GeoMath.estimatedRoadMeters(a.point, b.point)
+        return m to ceil(m / (BUS_FALLBACK_KMH * 1000.0 / 60.0)).toInt().coerceAtLeast(1)
+    }
+
+    // ------------------------------------------------------------------ public API
+
+    fun plan(request: JourneyRequest): PlanResult {
+        val helpline = dataset.helplineNumber.ifBlank { JourneyRanker.DEFAULT_HELPLINE }
+        val origin = request.originPlaceId?.let { dataset.placesById[it] }
+        val dest = request.destinationPlaceId?.let { dataset.placesById[it] }
+        if (origin == null || dest == null) return JourneyRanker.noJourney(NoJourneyReason.MISSING_LOCATION, helpline)
+        if (origin.id == dest.id || GeoMath.haversineMeters(origin.point, dest.point) < SAME_PLACE_M) {
+            return JourneyRanker.noJourney(NoJourneyReason.SAME_ORIGIN_DESTINATION, helpline)
+        }
+        val modes = request.allowedModes
+        if (modes.isEmpty()) return JourneyRanker.noJourney(NoJourneyReason.MODES_RESTRICTED, helpline)
+
+        val ctx = Ctx(request)
+        val candidates = ArrayList<Journey>()
+        val t = request.timeMinutesOfDay
+        val arriveBy = request.timeMode == TimeMode.ARRIVE_BY
+        val road = GeoMath.estimatedRoadMeters(origin.point, dest.point)
+        val autoCfg = dataset.farePolicy.autoConfig
+
+        if (TransitMode.WALK in modes && road <= WALK_ONLY_MAX_M) {
+            val mins = GeoMath.walkDurationMinutes(road)
+            val start = if (arriveBy) t - mins else t
+            val leg = JourneyLeg.WalkLeg(
+                origin.nameEn, origin.nameMr, dest.nameEn, dest.nameMr, origin.point, dest.point,
+                distanceMeters = road, durationMinutes = mins, departMinutes = start, arriveMinutes = start + mins
+            )
+            candidates += buildJourney(listOf(leg), start, request)
+        }
+
+        if (TransitMode.AUTO_RICKSHAW in modes && road >= AUTO_DIRECT_MIN_M) {
+            val mins = GeoMath.autoDurationMinutes(road, autoCfg.avgSpeedKmh)
+            val start = if (arriveBy) t - mins else t
+            val (fMin, fMax) = GeoMath.estimateAutoFareRange(road, start, autoCfg)
+            val leg = JourneyLeg.AutoLeg(
+                origin.nameEn, origin.nameMr, dest.nameEn, dest.nameMr, origin.point, dest.point,
+                distanceMeters = road, durationMinutes = mins, departMinutes = start, arriveMinutes = start + mins,
+                estimatedFareMinInr = fMin, estimatedFareMaxInr = fMax
+            )
+            candidates += buildJourney(listOf(leg), start, request)
+        }
+
+        var busFound = false
+        if (TransitMode.BUS in modes) {
+            val walkLimit = min(WALK_ACCESS_MAX_M, request.maxWalkMeters ?: WALK_ACCESS_MAX_M)
+            val maxTransfers = request.maxTransfers ?: 2
+            var bus = busCandidates(origin, dest, ctx, walkLimit, maxTransfers)
+            // Relaxed pass so the ranker can name the honest reason (walk / transfer limit) instead of "no route".
+            if (bus.isEmpty() && candidates.isEmpty() && (walkLimit < WALK_ACCESS_MAX_M || maxTransfers < 2)) {
+                bus = busCandidates(origin, dest, ctx, WALK_ACCESS_MAX_M, 2)
+            }
+            busFound = bus.isNotEmpty()
+            candidates += bus
+        }
+
+        if (candidates.isEmpty()) {
+            val reason = when {
+                TransitMode.BUS in modes && ctx.afterService -> NoJourneyReason.AFTER_SERVICE_HOURS
+                !modes.containsAll(TransitMode.entries) -> NoJourneyReason.MODES_RESTRICTED
+                else -> NoJourneyReason.NO_CONNECTED_ROUTE
+            }
+            return JourneyRanker.noJourney(reason, helpline)
+        }
+
+        val result = JourneyRanker.filterAndRank(candidates, request, dataset)
+        val noBusShown = result.journeys.none { j -> j.legs.any { it is JourneyLeg.BusLeg } }
+        if (TransitMode.BUS in modes && !busFound && ctx.afterService) {
+            if (result.journeys.isEmpty() && result.noJourneyReason == NoJourneyReason.NO_CONNECTED_ROUTE) {
+                return JourneyRanker.noJourney(NoJourneyReason.AFTER_SERVICE_HOURS, helpline, result.rejectedSummary)
+            }
+            if (result.journeys.isNotEmpty() && noBusShown && result.guidanceEn.isBlank()) {
+                val (en, mr) = JourneyRanker.guidance(NoJourneyReason.AFTER_SERVICE_HOURS, helpline)
+                return result.copy(guidanceEn = en, guidanceMr = mr)
+            }
+        }
+        return result
+    }
+
+    // ------------------------------------------------------------------ bus search
+
+    private fun busCandidates(origin: Place, dest: Place, ctx: Ctx, walkLimit: Int, maxTransfers: Int): List<Journey> {
+        val req = ctx.request
+        val oLinks = links(origin, req, walkLimit)
+        val dLinks = links(dest, req, walkLimit)
+        if (oLinks.isEmpty() || dLinks.isEmpty()) return emptyList()
+        val t = req.timeMinutesOfDay
+        val starts = if (req.timeMode == TimeMode.ARRIVE_BY) {
+            (ARRIVE_BY_WINDOW_MIN downTo 0 step ARRIVE_BY_STEP_MIN).map { t - it }
+        } else {
+            listOf(t)
+        }
+        val out = ArrayList<Journey>()
+        for (s in starts) out += busSearch(origin, dest, oLinks, dLinks, s, ctx, maxTransfers)
+        return out
+    }
+
+    private fun busSearch(
+        origin: Place, dest: Place, oLinks: List<Link>, dLinks: List<Link>,
+        start: Int, ctx: Ctx, maxTransfers: Int
+    ): List<Journey> {
+        val round0 = HashMap<String, MutableList<Partial>>()
+        for (l in oLinks) {
+            round0.getOrPut(l.stop.id) { mutableListOf() } +=
+                Partial(listOf(Step.Access(l)), start + l.minutes, emptySet(), -1, l.mode, l.fareMax)
+        }
+        val out = ArrayList<Journey>()
+        val rideSigs = HashSet<String>()
+
+        val r1 = expand(round0, transfer = false, onlyFrom = null, ctx = ctx)
+        complete(r1, dLinks, origin, dest, start, ctx.request, out, rideSigs)
+        if (maxTransfers >= 1) {
+            val r2 = expand(r1, transfer = true, onlyFrom = null, ctx = ctx)
+            complete(r2, dLinks, origin, dest, start, ctx.request, out, rideSigs)
+            if (maxTransfers >= 2 && rideSigs.size < 3) {
+                val r3 = expand(r2, transfer = true, onlyFrom = hubs, ctx = ctx)
+                complete(r3, dLinks, origin, dest, start, ctx.request, out, rideSigs)
+            }
+        }
+        return out
+    }
+
+    private fun expand(
+        labels: Map<String, List<Partial>>, transfer: Boolean, onlyFrom: Set<String>?, ctx: Ctx
+    ): Map<String, List<Partial>> {
+        val out = HashMap<String, MutableList<Partial>>()
+        val walkAllowed = TransitMode.WALK in ctx.request.allowedModes
+        val policy = dataset.farePolicy
+        val student = ctx.request.studentConcession
+        for ((s1, partials) in labels) {
+            if (onlyFrom != null && s1 !in onlyFrom) continue
+            val fromStop = dataset.stopsById[s1] ?: continue
+            val boards = ArrayList<Neighbor>()
+            boards += Neighbor(fromStop, 0)
+            if (transfer && walkAllowed) neighbors[s1]?.let { boards.addAll(it) }
+            for (nb in boards) {
+                val rs = routesAtStop[nb.stop.id] ?: continue
+                val walkMin = GeoMath.walkDurationMinutes(nb.meters)
+                val buffer = if (transfer) TRANSFER_BUFFER_MIN else 0
+                for (p in partials) {
+                    if (transfer && p.lastRoute < 0) continue
+                    val atStop = p.arrive + walkMin
+                    val earliest = atStop + buffer
+                    for ((r, i) in rs) {
+                        if (r in p.routesUsed) continue
+                        val rd = routeData[r]
+                        if (i >= rd.size - 1) continue
+                        val dep = nextDeparture(rd, i, earliest, ctx) ?: continue
+                        var baseSteps: List<Step>? = null
+                        for (j in i + 1 until rd.size) {
+                            val arr = dep.depMinutes + rd.cumMin[j] - rd.cumMin[i]
+                            val fare = p.fare + GeoMath.lookupBusFareInr(rd.cumM[j] - rd.cumM[i], policy, student)
+                            val target = rd.stops[j].id
+                            val list = out.getOrPut(target) { mutableListOf() }
+                            if (!accepts(list, arr, fare, r, p.accessMode)) continue
+                            val steps = baseSteps ?: (if (nb.meters > 0) p.steps + Step.Transfer(fromStop, nb.stop, nb.meters, walkMin) else p.steps)
+                                .also { baseSteps = it }
+                            insert(list, Partial(steps + Step.Ride(r, i, j, atStop, earliest, dep), arr, p.routesUsed + r, r, p.accessMode, fare))
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun better(arrA: Int, fareA: Int, b: Partial) = arrA < b.arrive || (arrA == b.arrive && fareA < b.fare)
+
+    private fun accepts(list: List<Partial>, arr: Int, fare: Int, r: Int, mode: TransitMode): Boolean {
+        val same = list.firstOrNull { it.lastRoute == r && it.accessMode == mode }
+        if (same != null) return better(arr, fare, same)
+        if (list.size < LABELS_PER_STOP) return true
+        val worst = list.maxWith(compareBy<Partial> { it.arrive }.thenBy { it.fare })
+        return better(arr, fare, worst)
+    }
+
+    private fun insert(list: MutableList<Partial>, p: Partial) {
+        val idx = list.indexOfFirst { it.lastRoute == p.lastRoute && it.accessMode == p.accessMode }
+        if (idx >= 0) {
+            list[idx] = p
+            return
+        }
+        if (list.size >= LABELS_PER_STOP) {
+            val worst = list.maxWith(compareBy<Partial> { it.arrive }.thenBy { it.fare })
+            list.remove(worst)
+        }
+        list += p
+    }
+
+    /** Next feasible departure at stop index [i] at or after [earliest]. Null = no more buses (never board after last bus). */
+    private fun nextDeparture(rd: RouteData, i: Int, earliest: Int, ctx: Ctx): Departure? {
+        val route = rd.route
+        val offset = rd.cumMin[i]
+        if (route.serviceType == RouteServiceType.TIMETABLE && route.terminalDeparturesMinutes.isNotEmpty()) {
+            var best = Int.MAX_VALUE
+            for (d in route.terminalDeparturesMinutes) {
+                val atStop = d + offset
+                if (atStop >= earliest && atStop < best) best = atStop
+            }
+            if (best == Int.MAX_VALUE) {
+                ctx.afterService = true
+                return null
+            }
+            val wait = best - earliest
+            return Departure(best, wait, wait, CertaintyLevel.TIMETABLE_WITH_EST_SEGMENTS)
+        }
+        val firstAtStop = route.firstBusMinutes + offset
+        val lastAtStop = route.lastBusMinutes + offset
+        if (earliest > lastAtStop) {
+            ctx.afterService = true
+            return null
+        }
+        if (earliest < firstAtStop) {
+            val wait = firstAtStop - earliest
+            return Departure(firstAtStop, wait, wait, CertaintyLevel.HEADWAY_ESTIMATE)
+        }
+        val headway = route.headwayMinutes.coerceAtLeast(1)
+        val wait = min((headway / 2).coerceAtLeast(2), max(0, lastAtStop - earliest))
+        return Departure(earliest + wait, min(1, wait), max(headway, wait), CertaintyLevel.HEADWAY_ESTIMATE)
+    }
+
+    private fun links(place: Place, req: JourneyRequest, walkLimit: Int): List<Link> {
+        val autoAllowed = TransitMode.AUTO_RICKSHAW in req.allowedModes
+        val cfg = dataset.farePolicy.autoConfig
+        val walk = ArrayList<Link>()
+        val auto = ArrayList<Link>()
+        for (stopId in routesAtStop.keys) {
+            val stop = dataset.stopsById[stopId] ?: continue
+            if (abs(stop.lat - place.lat) > 0.045 || abs(stop.lon - place.lon) > 0.05) continue
+            val road = GeoMath.estimatedRoadMeters(place.point, stop.point)
+            if (road <= walkLimit) {
+                val m = if (road < MIN_WALK_LEG_M) 0 else road
+                walk += Link(stop, TransitMode.WALK, m, GeoMath.walkDurationMinutes(m), 0, 0)
+            }
+            if (autoAllowed && road in AUTO_FEEDER_MIN_M..AUTO_FEEDER_MAX_M) {
+                val (fMin, fMax) = GeoMath.estimateAutoFareRange(road, req.timeMinutesOfDay, cfg)
+                auto += Link(stop, TransitMode.AUTO_RICKSHAW, road, GeoMath.autoDurationMinutes(road, cfg.avgSpeedKmh), fMin, fMax)
+            }
+        }
+        return walk.sortedWith(compareBy<Link> { it.meters }.thenBy { it.stop.id }).take(MAX_WALK_LINKS) +
+            auto.sortedWith(compareBy<Link> { it.meters }.thenBy { it.stop.id }).take(MAX_AUTO_LINKS)
+    }
+
+    // ------------------------------------------------------------------ materialise
+
+    private fun complete(
+        labels: Map<String, List<Partial>>, dLinks: List<Link>, origin: Place, dest: Place,
+        start: Int, req: JourneyRequest, out: MutableList<Journey>, rideSigs: MutableSet<String>
+    ) {
+        for (eg in dLinks) {
+            val ps = labels[eg.stop.id] ?: continue
+            for (p in ps) {
+                if (p.lastRoute < 0) continue
+                val j = materialize(p, eg, origin, dest, start, req)
+                out += j
+                rideSigs += j.legs.filterIsInstance<JourneyLeg.BusLeg>().joinToString(">") { it.routeId }
+            }
+        }
+    }
+
+    private fun materialize(p: Partial, eg: Link, origin: Place, dest: Place, start: Int, req: JourneyRequest): Journey {
+        val legs = ArrayList<JourneyLeg>()
+        var cursor = start
+        for (s in p.steps) {
+            when (s) {
+                is Step.Access -> {
+                    placeStopLeg(origin, s.link, cursor, toStop = true)?.let { legs += it }
+                    cursor += s.link.minutes
+                }
+                is Step.Transfer -> {
+                    legs += JourneyLeg.WalkLeg(
+                        s.from.nameEn, s.from.nameMr, s.to.nameEn, s.to.nameMr, s.from.point, s.to.point,
+                        distanceMeters = s.meters, durationMinutes = s.minutes,
+                        departMinutes = cursor, arriveMinutes = cursor + s.minutes,
+                        accessibilityStatus = combine(listOf(s.from.wheelchairStatus, s.to.wheelchairStatus))
+                    )
+                    cursor += s.minutes
+                }
+                is Step.Ride -> {
+                    val leg = busLeg(routeData[s.r], s, req)
+                    legs += leg
+                    cursor = leg.arriveMinutes
+                }
+            }
+        }
+        placeStopLeg(dest, eg, cursor, toStop = false)?.let { legs += it }
+        return buildJourney(legs, start, req)
+    }
+
+    private fun placeStopLeg(place: Place, link: Link, depart: Int, toStop: Boolean): JourneyLeg? {
+        val stop = link.stop
+        val fromEn = if (toStop) place.nameEn else stop.nameEn
+        val fromMr = if (toStop) place.nameMr else stop.nameMr
+        val toEn = if (toStop) stop.nameEn else place.nameEn
+        val toMr = if (toStop) stop.nameMr else place.nameMr
+        val fromPt = if (toStop) place.point else stop.point
+        val toPt = if (toStop) stop.point else place.point
+        return when (link.mode) {
+            TransitMode.AUTO_RICKSHAW -> JourneyLeg.AutoLeg(
+                fromEn, fromMr, toEn, toMr, fromPt, toPt,
+                distanceMeters = link.meters, durationMinutes = link.minutes,
+                departMinutes = depart, arriveMinutes = depart + link.minutes,
+                estimatedFareMinInr = link.fareMin, estimatedFareMaxInr = link.fareMax
+            )
+            else -> if (link.meters <= 0) null else JourneyLeg.WalkLeg(
+                fromEn, fromMr, toEn, toMr, fromPt, toPt,
+                distanceMeters = link.meters, durationMinutes = link.minutes,
+                departMinutes = depart, arriveMinutes = depart + link.minutes,
+                accessibilityStatus = combine(listOf(stop.wheelchairStatus))
+            )
+        }
+    }
+
+    private fun busLeg(rd: RouteData, s: Step.Ride, req: JourneyRequest): JourneyLeg.BusLeg {
+        val route = rd.route
+        val board = rd.stops[s.i]
+        val alight = rd.stops[s.j]
+        val inVeh = rd.cumMin[s.j] - rd.cumMin[s.i]
+        val dist = rd.cumM[s.j] - rd.cumM[s.i]
+        val mids = rd.stops.subList(s.i + 1, s.j)
+        val extra = s.earliest - s.atStop
+        val wait = s.dep.depMinutes - s.atStop
+        return JourneyLeg.BusLeg(
+            routeId = route.routeId,
+            routeNumber = route.routeNumber,
+            routeNameEn = route.nameEn,
+            routeNameMr = route.nameMr,
+            direction = route.direction,
+            headsignEn = route.headsignEn,
+            headsignMr = route.headsignMr,
+            boardStopId = board.id,
+            boardStopNameEn = board.nameEn,
+            boardStopNameMr = board.nameMr,
+            alightStopId = alight.id,
+            alightStopNameEn = alight.nameEn,
+            alightStopNameMr = alight.nameMr,
+            intermediateStopNamesEn = mids.map { it.nameEn },
+            intermediateStopNamesMr = mids.map { it.nameMr },
+            stopCount = s.j - s.i,
+            departMinutes = s.dep.depMinutes,
+            arriveMinutes = s.dep.depMinutes + inVeh,
+            waitMinutes = wait,
+            waitMinMinutes = min(wait, s.dep.waitMin + extra),
+            waitMaxMinutes = max(wait, s.dep.waitMax + extra),
+            inVehicleMinutes = inVeh,
+            distanceMeters = dist,
+            fareInr = GeoMath.lookupBusFareInr(dist, dataset.farePolicy, req.studentConcession),
+            fareCertainty = CertaintyLevel.OFFICIAL_BAND_ESTIMATE,
+            etaCertainty = s.dep.eta,
+            accessibilityStatus = combine(listOf(route.vehicleAccessibility, board.wheelchairStatus, alight.wheelchairStatus)),
+            source = route.source,
+            verifiedDate = route.verifiedDate,
+            pathPoints = sliceRoutePolyline(route.polyline, board.point, alight.point, rd.stops.subList(s.i, s.j + 1).map { it.point })
+        )
+    }
+
+    private fun sliceRoutePolyline(
+        polyline: List<LatLon>,
+        boardPoint: LatLon,
+        alightPoint: LatLon,
+        fallbackStops: List<LatLon>
+    ): List<LatLon> {
+        if (polyline.size < 2) return fallbackStops
+        var startIdx = 0
+        var bestStartDist = Int.MAX_VALUE
+        for (idx in polyline.indices) {
+            val d = GeoMath.haversineMeters(polyline[idx], boardPoint)
+            if (d < bestStartDist) {
+                bestStartDist = d
+                startIdx = idx
+            }
+        }
+        var endIdx = startIdx
+        var bestEndDist = Int.MAX_VALUE
+        for (idx in startIdx until polyline.size) {
+            val d = GeoMath.haversineMeters(polyline[idx], alightPoint)
+            if (d < bestEndDist) {
+                bestEndDist = d
+                endIdx = idx
+            }
+        }
+        if (endIdx <= startIdx) return fallbackStops
+        val sliced = ArrayList<LatLon>(endIdx - startIdx + 3)
+        if (bestStartDist > 40) sliced += boardPoint
+        for (idx in startIdx..endIdx) sliced += polyline[idx]
+        if (bestEndDist > 40) sliced += alightPoint
+        return if (sliced.size >= 2) sliced else fallbackStops
+    }
+
+    private fun combine(statuses: List<AccessibilityStatus>): AccessibilityStatus = when {
+        statuses.any { it == AccessibilityStatus.NOT_ACCESSIBLE } -> AccessibilityStatus.NOT_ACCESSIBLE
+        statuses.isNotEmpty() && statuses.all { it == AccessibilityStatus.CONFIRMED } -> AccessibilityStatus.CONFIRMED
+        else -> AccessibilityStatus.UNKNOWN
+    }
+
+    private fun buildJourney(legs: List<JourneyLeg>, start: Int, req: JourneyRequest): Journey {
+        val bus = legs.filterIsInstance<JourneyLeg.BusLeg>()
+        val autos = legs.filterIsInstance<JourneyLeg.AutoLeg>()
+        val walks = legs.filterIsInstance<JourneyLeg.WalkLeg>()
+        val arrive = legs.last().arriveMinutes
+        val busFare = bus.sumOf { it.fareInr }
+        val fareCert = when {
+            autos.isNotEmpty() -> CertaintyLevel.ESTIMATED
+            bus.isNotEmpty() -> bus.maxBy { it.fareCertainty.ordinal }.fareCertainty
+            else -> CertaintyLevel.VERIFIED
+        }
+        val etas = bus.map { it.etaCertainty } + if (autos.isNotEmpty() || bus.isEmpty()) listOf(CertaintyLevel.ESTIMATED) else emptyList()
+        val etaCert = etas.maxBy { it.ordinal }
+        val access = combine(legs.map { it.accessibilityStatus })
+        val (noteEn, noteMr) = when (access) {
+            AccessibilityStatus.CONFIRMED ->
+                "Step-free access verified for every leg." to "प्रत्येक टप्प्यासाठी पायरीविरहित प्रवेश पडताळलेला आहे."
+            AccessibilityStatus.NOT_ACCESSIBLE ->
+                "Includes a stop or vehicle marked not wheelchair accessible." to "यात व्हीलचेअरसाठी योग्य नसलेला थांबा किंवा वाहन आहे."
+            AccessibilityStatus.UNKNOWN ->
+                "Ramp and step-free status not verified. Check at the stop." to "रॅम्प व पायरीविरहित स्थिती पडताळलेली नाही. थांब्यावर खात्री करा."
+        }
+        val sources = LinkedHashSet<String>()
+        bus.forEach { if (it.source.isNotBlank()) sources += it.source }
+        if (bus.isNotEmpty() && dataset.farePolicy.source.isNotBlank()) sources += "Fares: ${dataset.farePolicy.source}"
+        if (walks.isNotEmpty()) sources += "Walking: straight-line x${GeoMath.ROAD_FACTOR} estimate"
+        if (autos.isNotEmpty()) sources += "Auto fare estimate: ${dataset.farePolicy.autoConfig.source}"
+        val dates = ArrayList<String>()
+        bus.forEach { dates += it.verifiedDate }
+        if (bus.isNotEmpty()) dates += dataset.farePolicy.verifiedDate
+        if (autos.isNotEmpty()) dates += dataset.farePolicy.autoConfig.verifiedDate
+        val oldest = dates.filter { it.isNotBlank() }.minOrNull() ?: dataset.generatedDate
+        val sig = legs.joinToString("-") { leg ->
+            when (leg) {
+                is JourneyLeg.BusLeg -> "${leg.routeId}@${leg.boardStopId}>${leg.alightStopId}#${leg.departMinutes}"
+                is JourneyLeg.WalkLeg -> "W${leg.distanceMeters}"
+                is JourneyLeg.AutoLeg -> "A${leg.distanceMeters}"
+            }
+        }
+        return Journey(
+            id = "j_${start}_${Integer.toHexString(sig.hashCode())}",
+            badgeLabelEn = "",
+            badgeLabelMr = "",
+            legs = legs,
+            departMinutes = start,
+            arriveMinutes = arrive,
+            totalDurationMinutes = arrive - start,
+            totalWaitMinutes = bus.sumOf { it.waitMinutes },
+            totalWalkMeters = walks.sumOf { it.distanceMeters },
+            transfers = (bus.size - 1).coerceAtLeast(0),
+            fareMinInr = busFare + autos.sumOf { it.estimatedFareMinInr },
+            fareMaxInr = busFare + autos.sumOf { it.estimatedFareMaxInr },
+            hasEstimatedFare = autos.isNotEmpty(),
+            hasEstimatedEta = etaCert != CertaintyLevel.VERIFIED,
+            fareCertainty = fareCert,
+            etaCertainty = etaCert,
+            accessibilityStatus = access,
+            accessibilityNoteEn = noteEn,
+            accessibilityNoteMr = noteMr,
+            dataSourcesSummary = sources.joinToString("; "),
+            oldestVerifiedDate = oldest,
+            usesAutoEstimate = autos.isNotEmpty(),
+            usesStudentConcession = req.studentConcession && bus.isNotEmpty()
+        )
+    }
+}

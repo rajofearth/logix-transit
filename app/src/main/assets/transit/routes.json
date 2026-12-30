@@ -1,0 +1,5044 @@
+{
+  "routes": [
+    {
+      "routeId": "route_19_up",
+      "routeNumber": "19",
+      "nameEn": "Railway Station – Harsul T-Point",
+      "nameMr": "रेल्वे स्टेशन – हर्सूल टी-पॉईंट",
+      "direction": "UP",
+      "headsignEn": "Harsul T-Point",
+      "headsignMr": "हर्सूल टी-पॉईंट",
+      "orderedStopIds": [
+        "stop_railway_station",
+        "stop_mahavir_chowk",
+        "stop_cbs",
+        "stop_aurangpura",
+        "stop_collector_office",
+        "stop_tv_center",
+        "stop_ambedkar_chowk",
+        "stop_jaiswal_hall",
+        "stop_harsul_t_point"
+      ],
+      "polyline": [
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.8698,
+          "lon": 75.31228
+        },
+        {
+          "lat": 19.87401,
+          "lon": 75.31523
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87383,
+          "lon": 75.31521
+        },
+        {
+          "lat": 19.87772,
+          "lon": 75.31747
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87863,
+          "lon": 75.31767
+        },
+        {
+          "lat": 19.87836,
+          "lon": 75.32855
+        },
+        {
+          "lat": 19.881,
+          "lon": 75.3292
+        },
+        {
+          "lat": 19.88833,
+          "lon": 75.33042
+        },
+        {
+          "lat": 19.89326,
+          "lon": 75.33046
+        },
+        {
+          "lat": 19.89419,
+          "lon": 75.33546
+        },
+        {
+          "lat": 19.89536,
+          "lon": 75.33544
+        },
+        {
+          "lat": 19.89614,
+          "lon": 75.3366
+        },
+        {
+          "lat": 19.89709,
+          "lon": 75.33774
+        },
+        {
+          "lat": 19.89361,
+          "lon": 75.33716
+        },
+        {
+          "lat": 19.89333,
+          "lon": 75.34085
+        },
+        {
+          "lat": 19.89134,
+          "lon": 75.34128
+        },
+        {
+          "lat": 19.89213,
+          "lon": 75.34674
+        },
+        {
+          "lat": 19.89443,
+          "lon": 75.34887
+        },
+        {
+          "lat": 19.89566,
+          "lon": 75.35407
+        },
+        {
+          "lat": 19.89246,
+          "lon": 75.35423
+        },
+        {
+          "lat": 19.89246,
+          "lon": 75.35497
+        },
+        {
+          "lat": 19.89197,
+          "lon": 75.3545
+        },
+        {
+          "lat": 19.89566,
+          "lon": 75.35407
+        },
+        {
+          "lat": 19.89586,
+          "lon": 75.35783
+        },
+        {
+          "lat": 19.89818,
+          "lon": 75.36235
+        },
+        {
+          "lat": 19.90507,
+          "lon": 75.35691
+        },
+        {
+          "lat": 19.90977,
+          "lon": 75.35334
+        },
+        {
+          "lat": 19.91479,
+          "lon": 75.3525
+        },
+        {
+          "lat": 19.91297,
+          "lon": 75.34919
+        },
+        {
+          "lat": 19.91456,
+          "lon": 75.35188
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [
+        360,
+        380,
+        400,
+        420,
+        440,
+        460,
+        480,
+        500,
+        520,
+        540,
+        560,
+        580,
+        600,
+        620,
+        640,
+        660,
+        680,
+        700,
+        720,
+        740,
+        760,
+        780,
+        800,
+        820,
+        840,
+        860,
+        880,
+        900,
+        920,
+        940,
+        960,
+        980,
+        1000,
+        1020,
+        1040,
+        1060,
+        1080,
+        1100,
+        1120,
+        1140,
+        1160,
+        1180,
+        1200,
+        1220,
+        1240,
+        1260,
+        1280
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Core north-south city corridor via CBS and TV Center."
+    },
+    {
+      "routeId": "route_19_down",
+      "routeNumber": "19",
+      "nameEn": "Railway Station – Harsul T-Point",
+      "nameMr": "रेल्वे स्टेशन – हर्सूल टी-पॉईंट",
+      "direction": "DOWN",
+      "headsignEn": "Railway Station",
+      "headsignMr": "रेल्वे स्टेशन",
+      "orderedStopIds": [
+        "stop_harsul_t_point",
+        "stop_jaiswal_hall",
+        "stop_ambedkar_chowk",
+        "stop_tv_center",
+        "stop_collector_office",
+        "stop_aurangpura",
+        "stop_cbs",
+        "stop_mahavir_chowk",
+        "stop_railway_station"
+      ],
+      "polyline": [
+        {
+          "lat": 19.91456,
+          "lon": 75.35188
+        },
+        {
+          "lat": 19.91502,
+          "lon": 75.35264
+        },
+        {
+          "lat": 19.90999,
+          "lon": 75.35334
+        },
+        {
+          "lat": 19.90459,
+          "lon": 75.35741
+        },
+        {
+          "lat": 19.90507,
+          "lon": 75.35691
+        },
+        {
+          "lat": 19.90826,
+          "lon": 75.3545
+        },
+        {
+          "lat": 19.89818,
+          "lon": 75.36235
+        },
+        {
+          "lat": 19.8958,
+          "lon": 75.35788
+        },
+        {
+          "lat": 19.89558,
+          "lon": 75.35415
+        },
+        {
+          "lat": 19.89246,
+          "lon": 75.35423
+        },
+        {
+          "lat": 19.89246,
+          "lon": 75.35497
+        },
+        {
+          "lat": 19.89197,
+          "lon": 75.3545
+        },
+        {
+          "lat": 19.89559,
+          "lon": 75.35407
+        },
+        {
+          "lat": 19.89444,
+          "lon": 75.34907
+        },
+        {
+          "lat": 19.89213,
+          "lon": 75.34674
+        },
+        {
+          "lat": 19.89114,
+          "lon": 75.34261
+        },
+        {
+          "lat": 19.89135,
+          "lon": 75.34116
+        },
+        {
+          "lat": 19.89293,
+          "lon": 75.34038
+        },
+        {
+          "lat": 19.89348,
+          "lon": 75.33702
+        },
+        {
+          "lat": 19.89627,
+          "lon": 75.33734
+        },
+        {
+          "lat": 19.89614,
+          "lon": 75.3366
+        },
+        {
+          "lat": 19.89604,
+          "lon": 75.3357
+        },
+        {
+          "lat": 19.89419,
+          "lon": 75.33546
+        },
+        {
+          "lat": 19.89409,
+          "lon": 75.33713
+        },
+        {
+          "lat": 19.89314,
+          "lon": 75.33046
+        },
+        {
+          "lat": 19.88114,
+          "lon": 75.33048
+        },
+        {
+          "lat": 19.881,
+          "lon": 75.3292
+        },
+        {
+          "lat": 19.87823,
+          "lon": 75.32864
+        },
+        {
+          "lat": 19.87848,
+          "lon": 75.31757
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87803,
+          "lon": 75.31766
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.31568
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87234,
+          "lon": 75.32168
+        },
+        {
+          "lat": 19.87122,
+          "lon": 75.32135
+        },
+        {
+          "lat": 19.86985,
+          "lon": 75.31998
+        },
+        {
+          "lat": 19.86754,
+          "lon": 75.31984
+        },
+        {
+          "lat": 19.86376,
+          "lon": 75.3164
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [
+        360,
+        380,
+        400,
+        420,
+        440,
+        460,
+        480,
+        500,
+        520,
+        540,
+        560,
+        580,
+        600,
+        620,
+        640,
+        660,
+        680,
+        700,
+        720,
+        740,
+        760,
+        780,
+        800,
+        820,
+        840,
+        860,
+        880,
+        900,
+        920,
+        940,
+        960,
+        980,
+        1000,
+        1020,
+        1040,
+        1060,
+        1080,
+        1100,
+        1120,
+        1140,
+        1160,
+        1180,
+        1200,
+        1220,
+        1240,
+        1260,
+        1280
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Core north-south city corridor via CBS and TV Center."
+    },
+    {
+      "routeId": "route_43_up",
+      "routeNumber": "43",
+      "nameEn": "Railway Station – Prozone Mall – Chikalthana",
+      "nameMr": "रेल्वे स्टेशन – प्रोझोन मॉल – चिकलठाणा",
+      "direction": "UP",
+      "headsignEn": "Chikalthana",
+      "headsignMr": "चिकलठाणा",
+      "orderedStopIds": [
+        "stop_railway_station",
+        "stop_mahavir_chowk",
+        "stop_kranti_chowk",
+        "stop_seven_hill",
+        "stop_high_court",
+        "stop_cidco",
+        "stop_prozone",
+        "stop_dhoot_hospital",
+        "stop_airport",
+        "stop_chikalthana"
+      ],
+      "polyline": [
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.8698,
+          "lon": 75.31228
+        },
+        {
+          "lat": 19.87401,
+          "lon": 75.31523
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87214,
+          "lon": 75.32294
+        },
+        {
+          "lat": 19.87229,
+          "lon": 75.32575
+        },
+        {
+          "lat": 19.87353,
+          "lon": 75.3286
+        },
+        {
+          "lat": 19.87158,
+          "lon": 75.32802
+        },
+        {
+          "lat": 19.87139,
+          "lon": 75.33139
+        },
+        {
+          "lat": 19.87184,
+          "lon": 75.33183
+        },
+        {
+          "lat": 19.87418,
+          "lon": 75.3313
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.87218,
+          "lon": 75.32567
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87229,
+          "lon": 75.32575
+        },
+        {
+          "lat": 19.87537,
+          "lon": 75.33467
+        },
+        {
+          "lat": 19.87646,
+          "lon": 75.34542
+        },
+        {
+          "lat": 19.87541,
+          "lon": 75.35255
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.87544,
+          "lon": 75.35241
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87481,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35991
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.36668
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.8741,
+          "lon": 75.36681
+        },
+        {
+          "lat": 19.8736,
+          "lon": 75.37013
+        },
+        {
+          "lat": 19.87608,
+          "lon": 75.37072
+        },
+        {
+          "lat": 19.87582,
+          "lon": 75.37191
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.37078
+        },
+        {
+          "lat": 19.87355,
+          "lon": 75.37045
+        },
+        {
+          "lat": 19.8716,
+          "lon": 75.38709
+        },
+        {
+          "lat": 19.86945,
+          "lon": 75.39655
+        },
+        {
+          "lat": 19.86767,
+          "lon": 75.4077
+        },
+        {
+          "lat": 19.87239,
+          "lon": 75.40899
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 375,
+      "lastBusMinutes": 1305,
+      "headwayMinutes": 15,
+      "terminalDeparturesMinutes": [
+        375,
+        390,
+        405,
+        420,
+        435,
+        450,
+        465,
+        480,
+        495,
+        510,
+        525,
+        540,
+        555,
+        570,
+        585,
+        600,
+        615,
+        630,
+        645,
+        660,
+        675,
+        690,
+        705,
+        720,
+        735,
+        750,
+        765,
+        780,
+        795,
+        810,
+        825,
+        840,
+        855,
+        870,
+        885,
+        900,
+        915,
+        930,
+        945,
+        960,
+        975,
+        990,
+        1005,
+        1020,
+        1035,
+        1050,
+        1065,
+        1080,
+        1095,
+        1110,
+        1125,
+        1140,
+        1155,
+        1170,
+        1185,
+        1200,
+        1215,
+        1230,
+        1245,
+        1260,
+        1275,
+        1290,
+        1305
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Direct Jalna Road corridor connecting Railway Station, CIDCO, Prozone Mall, and Airport."
+    },
+    {
+      "routeId": "route_43_down",
+      "routeNumber": "43",
+      "nameEn": "Railway Station – Prozone Mall – Chikalthana",
+      "nameMr": "रेल्वे स्टेशन – प्रोझोन मॉल – चिकलठाणा",
+      "direction": "DOWN",
+      "headsignEn": "Railway Station",
+      "headsignMr": "रेल्वे स्टेशन",
+      "orderedStopIds": [
+        "stop_chikalthana",
+        "stop_airport",
+        "stop_dhoot_hospital",
+        "stop_prozone",
+        "stop_cidco",
+        "stop_high_court",
+        "stop_seven_hill",
+        "stop_kranti_chowk",
+        "stop_mahavir_chowk",
+        "stop_railway_station"
+      ],
+      "polyline": [
+        {
+          "lat": 19.87239,
+          "lon": 75.40899
+        },
+        {
+          "lat": 19.86756,
+          "lon": 75.40771
+        },
+        {
+          "lat": 19.86826,
+          "lon": 75.40157
+        },
+        {
+          "lat": 19.87131,
+          "lon": 75.38799
+        },
+        {
+          "lat": 19.86945,
+          "lon": 75.39655
+        },
+        {
+          "lat": 19.87198,
+          "lon": 75.38433
+        },
+        {
+          "lat": 19.8716,
+          "lon": 75.38709
+        },
+        {
+          "lat": 19.87131,
+          "lon": 75.38799
+        },
+        {
+          "lat": 19.87338,
+          "lon": 75.37009
+        },
+        {
+          "lat": 19.87608,
+          "lon": 75.37072
+        },
+        {
+          "lat": 19.87582,
+          "lon": 75.37191
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.37078
+        },
+        {
+          "lat": 19.87337,
+          "lon": 75.37018
+        },
+        {
+          "lat": 19.87382,
+          "lon": 75.36685
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.87381,
+          "lon": 75.36696
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87518,
+          "lon": 75.35249
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.8752,
+          "lon": 75.35236
+        },
+        {
+          "lat": 19.87636,
+          "lon": 75.34563
+        },
+        {
+          "lat": 19.87529,
+          "lon": 75.33478
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.8722,
+          "lon": 75.32577
+        },
+        {
+          "lat": 19.87205,
+          "lon": 75.32291
+        },
+        {
+          "lat": 19.87396,
+          "lon": 75.31519
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87234,
+          "lon": 75.32168
+        },
+        {
+          "lat": 19.87122,
+          "lon": 75.32135
+        },
+        {
+          "lat": 19.86985,
+          "lon": 75.31998
+        },
+        {
+          "lat": 19.86754,
+          "lon": 75.31984
+        },
+        {
+          "lat": 19.86376,
+          "lon": 75.3164
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 375,
+      "lastBusMinutes": 1305,
+      "headwayMinutes": 15,
+      "terminalDeparturesMinutes": [
+        375,
+        390,
+        405,
+        420,
+        435,
+        450,
+        465,
+        480,
+        495,
+        510,
+        525,
+        540,
+        555,
+        570,
+        585,
+        600,
+        615,
+        630,
+        645,
+        660,
+        675,
+        690,
+        705,
+        720,
+        735,
+        750,
+        765,
+        780,
+        795,
+        810,
+        825,
+        840,
+        855,
+        870,
+        885,
+        900,
+        915,
+        930,
+        945,
+        960,
+        975,
+        990,
+        1005,
+        1020,
+        1035,
+        1050,
+        1065,
+        1080,
+        1095,
+        1110,
+        1125,
+        1140,
+        1155,
+        1170,
+        1185,
+        1200,
+        1215,
+        1230,
+        1245,
+        1260,
+        1275,
+        1290,
+        1305
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Direct Jalna Road corridor connecting Railway Station, CIDCO, Prozone Mall, and Airport."
+    },
+    {
+      "routeId": "route_4_up",
+      "routeNumber": "4",
+      "nameEn": "CBS – CIDCO – Chikalthana",
+      "nameMr": "सीबीएस – सिडको – चिकलठाणा",
+      "direction": "UP",
+      "headsignEn": "Chikalthana",
+      "headsignMr": "चिकलठाणा",
+      "orderedStopIds": [
+        "stop_cbs",
+        "stop_aurangpura",
+        "stop_kranti_chowk",
+        "stop_seven_hill",
+        "stop_high_court",
+        "stop_cidco",
+        "stop_prozone",
+        "stop_dhoot_hospital",
+        "stop_airport",
+        "stop_chikalthana"
+      ],
+      "polyline": [
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87863,
+          "lon": 75.31767
+        },
+        {
+          "lat": 19.87836,
+          "lon": 75.32855
+        },
+        {
+          "lat": 19.881,
+          "lon": 75.3292
+        },
+        {
+          "lat": 19.87713,
+          "lon": 75.32854
+        },
+        {
+          "lat": 19.87323,
+          "lon": 75.32875
+        },
+        {
+          "lat": 19.87158,
+          "lon": 75.32802
+        },
+        {
+          "lat": 19.87139,
+          "lon": 75.33139
+        },
+        {
+          "lat": 19.87184,
+          "lon": 75.33183
+        },
+        {
+          "lat": 19.87418,
+          "lon": 75.3313
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.87218,
+          "lon": 75.32567
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87229,
+          "lon": 75.32575
+        },
+        {
+          "lat": 19.87537,
+          "lon": 75.33467
+        },
+        {
+          "lat": 19.87646,
+          "lon": 75.34542
+        },
+        {
+          "lat": 19.87541,
+          "lon": 75.35255
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.87544,
+          "lon": 75.35241
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87481,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35991
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.36668
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.8741,
+          "lon": 75.36681
+        },
+        {
+          "lat": 19.8736,
+          "lon": 75.37013
+        },
+        {
+          "lat": 19.87608,
+          "lon": 75.37072
+        },
+        {
+          "lat": 19.87582,
+          "lon": 75.37191
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.37078
+        },
+        {
+          "lat": 19.87355,
+          "lon": 75.37045
+        },
+        {
+          "lat": 19.8716,
+          "lon": 75.38709
+        },
+        {
+          "lat": 19.86945,
+          "lon": 75.39655
+        },
+        {
+          "lat": 19.86767,
+          "lon": 75.4077
+        },
+        {
+          "lat": 19.87239,
+          "lon": 75.40899
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1320,
+      "headwayMinutes": 15,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "High-frequency Jalna Road trunk service between CBS, CIDCO, Prozone Mall, and Airport."
+    },
+    {
+      "routeId": "route_4_down",
+      "routeNumber": "4",
+      "nameEn": "CBS – CIDCO – Chikalthana",
+      "nameMr": "सीबीएस – सिडको – चिकलठाणा",
+      "direction": "DOWN",
+      "headsignEn": "Central Bus Stand (CBS)",
+      "headsignMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "orderedStopIds": [
+        "stop_chikalthana",
+        "stop_airport",
+        "stop_dhoot_hospital",
+        "stop_prozone",
+        "stop_cidco",
+        "stop_high_court",
+        "stop_seven_hill",
+        "stop_kranti_chowk",
+        "stop_aurangpura",
+        "stop_cbs"
+      ],
+      "polyline": [
+        {
+          "lat": 19.87239,
+          "lon": 75.40899
+        },
+        {
+          "lat": 19.86756,
+          "lon": 75.40771
+        },
+        {
+          "lat": 19.86826,
+          "lon": 75.40157
+        },
+        {
+          "lat": 19.87131,
+          "lon": 75.38799
+        },
+        {
+          "lat": 19.86945,
+          "lon": 75.39655
+        },
+        {
+          "lat": 19.87198,
+          "lon": 75.38433
+        },
+        {
+          "lat": 19.8716,
+          "lon": 75.38709
+        },
+        {
+          "lat": 19.87131,
+          "lon": 75.38799
+        },
+        {
+          "lat": 19.87338,
+          "lon": 75.37009
+        },
+        {
+          "lat": 19.87608,
+          "lon": 75.37072
+        },
+        {
+          "lat": 19.87582,
+          "lon": 75.37191
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.37078
+        },
+        {
+          "lat": 19.87337,
+          "lon": 75.37018
+        },
+        {
+          "lat": 19.87382,
+          "lon": 75.36685
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.87381,
+          "lon": 75.36696
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87518,
+          "lon": 75.35249
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.8752,
+          "lon": 75.35236
+        },
+        {
+          "lat": 19.87636,
+          "lon": 75.34563
+        },
+        {
+          "lat": 19.87529,
+          "lon": 75.33478
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.87218,
+          "lon": 75.32567
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87227,
+          "lon": 75.32565
+        },
+        {
+          "lat": 19.87352,
+          "lon": 75.32851
+        },
+        {
+          "lat": 19.87775,
+          "lon": 75.32847
+        },
+        {
+          "lat": 19.881,
+          "lon": 75.3292
+        },
+        {
+          "lat": 19.87823,
+          "lon": 75.32864
+        },
+        {
+          "lat": 19.87848,
+          "lon": 75.31757
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1320,
+      "headwayMinutes": 15,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "High-frequency Jalna Road trunk service between CBS, CIDCO, Prozone Mall, and Airport."
+    },
+    {
+      "routeId": "route_35_up",
+      "routeNumber": "35",
+      "nameEn": "CBS – Shendra MIDC – Karmad",
+      "nameMr": "सीबीएस – शेंद्रा एमआयडीसी – करमाड",
+      "direction": "UP",
+      "headsignEn": "Karmad",
+      "headsignMr": "करमाड",
+      "orderedStopIds": [
+        "stop_cbs",
+        "stop_kranti_chowk",
+        "stop_seven_hill",
+        "stop_high_court",
+        "stop_cidco",
+        "stop_kamgar_chowk",
+        "stop_dhoot_hospital",
+        "stop_airport",
+        "stop_chikalthana",
+        "stop_shendra_midc",
+        "stop_karmad"
+      ],
+      "polyline": [
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87803,
+          "lon": 75.31766
+        },
+        {
+          "lat": 19.87383,
+          "lon": 75.31592
+        },
+        {
+          "lat": 19.87214,
+          "lon": 75.32294
+        },
+        {
+          "lat": 19.87353,
+          "lon": 75.3286
+        },
+        {
+          "lat": 19.87158,
+          "lon": 75.32802
+        },
+        {
+          "lat": 19.87184,
+          "lon": 75.33183
+        },
+        {
+          "lat": 19.87418,
+          "lon": 75.3313
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87646,
+          "lon": 75.34542
+        },
+        {
+          "lat": 19.87541,
+          "lon": 75.35255
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.87544,
+          "lon": 75.35241
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.36668
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.86931,
+          "lon": 75.36708
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.36668
+        },
+        {
+          "lat": 19.8716,
+          "lon": 75.38709
+        },
+        {
+          "lat": 19.86945,
+          "lon": 75.39655
+        },
+        {
+          "lat": 19.86767,
+          "lon": 75.4077
+        },
+        {
+          "lat": 19.87239,
+          "lon": 75.40899
+        },
+        {
+          "lat": 19.87643,
+          "lon": 75.41146
+        },
+        {
+          "lat": 19.87767,
+          "lon": 75.41466
+        },
+        {
+          "lat": 19.88021,
+          "lon": 75.41636
+        },
+        {
+          "lat": 19.86327,
+          "lon": 75.43309
+        },
+        {
+          "lat": 19.86252,
+          "lon": 75.44439
+        },
+        {
+          "lat": 19.86726,
+          "lon": 75.49043
+        },
+        {
+          "lat": 19.87913,
+          "lon": 75.4898
+        },
+        {
+          "lat": 19.87935,
+          "lon": 75.49399
+        },
+        {
+          "lat": 19.87888,
+          "lon": 75.49107
+        },
+        {
+          "lat": 19.87755,
+          "lon": 75.49109
+        },
+        {
+          "lat": 19.87907,
+          "lon": 75.49143
+        },
+        {
+          "lat": 19.879,
+          "lon": 75.4899
+        },
+        {
+          "lat": 19.86726,
+          "lon": 75.49055
+        },
+        {
+          "lat": 19.86619,
+          "lon": 75.53008
+        },
+        {
+          "lat": 19.86744,
+          "lon": 75.54088
+        },
+        {
+          "lat": 19.87007,
+          "lon": 75.54098
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1260,
+      "headwayMinutes": 30,
+      "terminalDeparturesMinutes": [
+        360,
+        390,
+        420,
+        450,
+        480,
+        510,
+        540,
+        570,
+        600,
+        630,
+        660,
+        690,
+        720,
+        750,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990,
+        1020,
+        1050,
+        1080,
+        1110,
+        1140,
+        1170,
+        1200,
+        1230,
+        1260
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "East industrial corridor serving Airport, Chikalthana, Shendra MIDC (AURIC), and Karmad."
+    },
+    {
+      "routeId": "route_35_down",
+      "routeNumber": "35",
+      "nameEn": "CBS – Shendra MIDC – Karmad",
+      "nameMr": "सीबीएस – शेंद्रा एमआयडीसी – करमाड",
+      "direction": "DOWN",
+      "headsignEn": "Central Bus Stand (CBS)",
+      "headsignMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "orderedStopIds": [
+        "stop_karmad",
+        "stop_shendra_midc",
+        "stop_chikalthana",
+        "stop_airport",
+        "stop_dhoot_hospital",
+        "stop_kamgar_chowk",
+        "stop_cidco",
+        "stop_high_court",
+        "stop_seven_hill",
+        "stop_kranti_chowk",
+        "stop_cbs"
+      ],
+      "polyline": [
+        {
+          "lat": 19.87007,
+          "lon": 75.54098
+        },
+        {
+          "lat": 19.86736,
+          "lon": 75.54087
+        },
+        {
+          "lat": 19.86612,
+          "lon": 75.53009
+        },
+        {
+          "lat": 19.86718,
+          "lon": 75.49043
+        },
+        {
+          "lat": 19.87913,
+          "lon": 75.4898
+        },
+        {
+          "lat": 19.87935,
+          "lon": 75.49399
+        },
+        {
+          "lat": 19.87888,
+          "lon": 75.49107
+        },
+        {
+          "lat": 19.87755,
+          "lon": 75.49109
+        },
+        {
+          "lat": 19.87907,
+          "lon": 75.49143
+        },
+        {
+          "lat": 19.879,
+          "lon": 75.4899
+        },
+        {
+          "lat": 19.86718,
+          "lon": 75.49056
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.44431
+        },
+        {
+          "lat": 19.86317,
+          "lon": 75.43305
+        },
+        {
+          "lat": 19.88021,
+          "lon": 75.41636
+        },
+        {
+          "lat": 19.87767,
+          "lon": 75.41466
+        },
+        {
+          "lat": 19.87643,
+          "lon": 75.41146
+        },
+        {
+          "lat": 19.87239,
+          "lon": 75.40899
+        },
+        {
+          "lat": 19.86756,
+          "lon": 75.40771
+        },
+        {
+          "lat": 19.87131,
+          "lon": 75.38799
+        },
+        {
+          "lat": 19.86945,
+          "lon": 75.39655
+        },
+        {
+          "lat": 19.87198,
+          "lon": 75.38433
+        },
+        {
+          "lat": 19.8716,
+          "lon": 75.38709
+        },
+        {
+          "lat": 19.87131,
+          "lon": 75.38799
+        },
+        {
+          "lat": 19.87381,
+          "lon": 75.36696
+        },
+        {
+          "lat": 19.86931,
+          "lon": 75.36708
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87381,
+          "lon": 75.36696
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87518,
+          "lon": 75.35249
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.8752,
+          "lon": 75.35236
+        },
+        {
+          "lat": 19.87636,
+          "lon": 75.34563
+        },
+        {
+          "lat": 19.87529,
+          "lon": 75.33478
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.87205,
+          "lon": 75.32291
+        },
+        {
+          "lat": 19.87378,
+          "lon": 75.31524
+        },
+        {
+          "lat": 19.87772,
+          "lon": 75.31747
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1260,
+      "headwayMinutes": 30,
+      "terminalDeparturesMinutes": [
+        360,
+        390,
+        420,
+        450,
+        480,
+        510,
+        540,
+        570,
+        600,
+        630,
+        660,
+        690,
+        720,
+        750,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990,
+        1020,
+        1050,
+        1080,
+        1110,
+        1140,
+        1170,
+        1200,
+        1230,
+        1260
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "East industrial corridor serving Airport, Chikalthana, Shendra MIDC (AURIC), and Karmad."
+    },
+    {
+      "routeId": "route_3_up",
+      "routeNumber": "3",
+      "nameEn": "CBS – Waluj MIDC – Ranjangaon",
+      "nameMr": "सीबीएस – वाळूज एमआयडीसी – रांजणगाव",
+      "direction": "UP",
+      "headsignEn": "Ranjangaon Shenpunji",
+      "headsignMr": "रांजणगाव शेणपुंजी",
+      "orderedStopIds": [
+        "stop_cbs",
+        "stop_mahavir_chowk",
+        "stop_nagar_naka",
+        "stop_pandharpur",
+        "stop_bajaj_nagar",
+        "stop_more_chowk",
+        "stop_waluj",
+        "stop_ranjangaon"
+      ],
+      "polyline": [
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87803,
+          "lon": 75.31766
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.31568
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87473,
+          "lon": 75.3103
+        },
+        {
+          "lat": 19.87711,
+          "lon": 75.30416
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.30072
+        },
+        {
+          "lat": 19.87629,
+          "lon": 75.30147
+        },
+        {
+          "lat": 19.877,
+          "lon": 75.30482
+        },
+        {
+          "lat": 19.87592,
+          "lon": 75.30078
+        },
+        {
+          "lat": 19.86771,
+          "lon": 75.28674
+        },
+        {
+          "lat": 19.84965,
+          "lon": 75.26984
+        },
+        {
+          "lat": 19.85387,
+          "lon": 75.26849
+        },
+        {
+          "lat": 19.85774,
+          "lon": 75.26558
+        },
+        {
+          "lat": 19.85517,
+          "lon": 75.2618
+        },
+        {
+          "lat": 19.85432,
+          "lon": 75.26246
+        },
+        {
+          "lat": 19.85264,
+          "lon": 75.2629
+        },
+        {
+          "lat": 19.85148,
+          "lon": 75.26233
+        },
+        {
+          "lat": 19.84704,
+          "lon": 75.26591
+        },
+        {
+          "lat": 19.84295,
+          "lon": 75.25966
+        },
+        {
+          "lat": 19.84492,
+          "lon": 75.25818
+        },
+        {
+          "lat": 19.8428,
+          "lon": 75.25502
+        },
+        {
+          "lat": 19.84682,
+          "lon": 75.25213
+        },
+        {
+          "lat": 19.84707,
+          "lon": 75.2525
+        },
+        {
+          "lat": 19.84086,
+          "lon": 75.25666
+        },
+        {
+          "lat": 19.84313,
+          "lon": 75.25991
+        },
+        {
+          "lat": 19.84028,
+          "lon": 75.25606
+        },
+        {
+          "lat": 19.83719,
+          "lon": 75.25343
+        },
+        {
+          "lat": 19.83847,
+          "lon": 75.25153
+        },
+        {
+          "lat": 19.83896,
+          "lon": 75.24659
+        },
+        {
+          "lat": 19.8428,
+          "lon": 75.24692
+        },
+        {
+          "lat": 19.84693,
+          "lon": 75.24285
+        },
+        {
+          "lat": 19.84658,
+          "lon": 75.24205
+        },
+        {
+          "lat": 19.84482,
+          "lon": 75.23683
+        },
+        {
+          "lat": 19.8437,
+          "lon": 75.23738
+        },
+        {
+          "lat": 19.83974,
+          "lon": 75.23698
+        },
+        {
+          "lat": 19.84006,
+          "lon": 75.2335
+        },
+        {
+          "lat": 19.84305,
+          "lon": 75.22196
+        },
+        {
+          "lat": 19.84173,
+          "lon": 75.22152
+        },
+        {
+          "lat": 19.8431,
+          "lon": 75.21769
+        },
+        {
+          "lat": 19.84102,
+          "lon": 75.21814
+        },
+        {
+          "lat": 19.84062,
+          "lon": 75.21683
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 345,
+      "lastBusMinutes": 1320,
+      "headwayMinutes": 15,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "High-frequency west industrial corridor linking CBS to Bajaj Nagar, Waluj MIDC, and Ranjangaon."
+    },
+    {
+      "routeId": "route_3_down",
+      "routeNumber": "3",
+      "nameEn": "CBS – Waluj MIDC – Ranjangaon",
+      "nameMr": "सीबीएस – वाळूज एमआयडीसी – रांजणगाव",
+      "direction": "DOWN",
+      "headsignEn": "Central Bus Stand (CBS)",
+      "headsignMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "orderedStopIds": [
+        "stop_ranjangaon",
+        "stop_waluj",
+        "stop_more_chowk",
+        "stop_bajaj_nagar",
+        "stop_pandharpur",
+        "stop_nagar_naka",
+        "stop_mahavir_chowk",
+        "stop_cbs"
+      ],
+      "polyline": [
+        {
+          "lat": 19.84062,
+          "lon": 75.21683
+        },
+        {
+          "lat": 19.84102,
+          "lon": 75.21814
+        },
+        {
+          "lat": 19.84318,
+          "lon": 75.21768
+        },
+        {
+          "lat": 19.84262,
+          "lon": 75.21941
+        },
+        {
+          "lat": 19.8436,
+          "lon": 75.22042
+        },
+        {
+          "lat": 19.8466,
+          "lon": 75.22098
+        },
+        {
+          "lat": 19.84571,
+          "lon": 75.2257
+        },
+        {
+          "lat": 19.84963,
+          "lon": 75.22708
+        },
+        {
+          "lat": 19.84963,
+          "lon": 75.23842
+        },
+        {
+          "lat": 19.84632,
+          "lon": 75.24147
+        },
+        {
+          "lat": 19.84658,
+          "lon": 75.24205
+        },
+        {
+          "lat": 19.84693,
+          "lon": 75.24285
+        },
+        {
+          "lat": 19.8428,
+          "lon": 75.24692
+        },
+        {
+          "lat": 19.83896,
+          "lon": 75.24659
+        },
+        {
+          "lat": 19.83855,
+          "lon": 75.25153
+        },
+        {
+          "lat": 19.8374,
+          "lon": 75.25349
+        },
+        {
+          "lat": 19.84086,
+          "lon": 75.25666
+        },
+        {
+          "lat": 19.84682,
+          "lon": 75.25213
+        },
+        {
+          "lat": 19.84952,
+          "lon": 75.25613
+        },
+        {
+          "lat": 19.8511,
+          "lon": 75.2557
+        },
+        {
+          "lat": 19.85398,
+          "lon": 75.25998
+        },
+        {
+          "lat": 19.85984,
+          "lon": 75.25592
+        },
+        {
+          "lat": 19.86008,
+          "lon": 75.25651
+        },
+        {
+          "lat": 19.85418,
+          "lon": 75.26033
+        },
+        {
+          "lat": 19.85517,
+          "lon": 75.2618
+        },
+        {
+          "lat": 19.85432,
+          "lon": 75.26246
+        },
+        {
+          "lat": 19.85264,
+          "lon": 75.2629
+        },
+        {
+          "lat": 19.85148,
+          "lon": 75.26233
+        },
+        {
+          "lat": 19.84722,
+          "lon": 75.26605
+        },
+        {
+          "lat": 19.85214,
+          "lon": 75.27262
+        },
+        {
+          "lat": 19.86051,
+          "lon": 75.27918
+        },
+        {
+          "lat": 19.86757,
+          "lon": 75.28633
+        },
+        {
+          "lat": 19.87069,
+          "lon": 75.29084
+        },
+        {
+          "lat": 19.87629,
+          "lon": 75.30147
+        },
+        {
+          "lat": 19.8772,
+          "lon": 75.30409
+        },
+        {
+          "lat": 19.87464,
+          "lon": 75.31119
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87383,
+          "lon": 75.31521
+        },
+        {
+          "lat": 19.87772,
+          "lon": 75.31747
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 345,
+      "lastBusMinutes": 1320,
+      "headwayMinutes": 15,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "High-frequency west industrial corridor linking CBS to Bajaj Nagar, Waluj MIDC, and Ranjangaon."
+    },
+    {
+      "routeId": "route_36_up",
+      "routeNumber": "36",
+      "nameEn": "Railway Station – Waluj – Ranjangaon",
+      "nameMr": "रेल्वे स्टेशन – वाळूज – रांजणगाव",
+      "direction": "UP",
+      "headsignEn": "Ranjangaon Shenpunji",
+      "headsignMr": "रांजणगाव शेणपुंजी",
+      "orderedStopIds": [
+        "stop_railway_station",
+        "stop_mahavir_chowk",
+        "stop_nagar_naka",
+        "stop_pandharpur",
+        "stop_bajaj_nagar",
+        "stop_more_chowk",
+        "stop_waluj",
+        "stop_ranjangaon"
+      ],
+      "polyline": [
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.8698,
+          "lon": 75.31228
+        },
+        {
+          "lat": 19.87401,
+          "lon": 75.31523
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87473,
+          "lon": 75.3103
+        },
+        {
+          "lat": 19.87711,
+          "lon": 75.30416
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.30072
+        },
+        {
+          "lat": 19.87629,
+          "lon": 75.30147
+        },
+        {
+          "lat": 19.877,
+          "lon": 75.30482
+        },
+        {
+          "lat": 19.87592,
+          "lon": 75.30078
+        },
+        {
+          "lat": 19.86771,
+          "lon": 75.28674
+        },
+        {
+          "lat": 19.84965,
+          "lon": 75.26984
+        },
+        {
+          "lat": 19.85387,
+          "lon": 75.26849
+        },
+        {
+          "lat": 19.85774,
+          "lon": 75.26558
+        },
+        {
+          "lat": 19.85517,
+          "lon": 75.2618
+        },
+        {
+          "lat": 19.85432,
+          "lon": 75.26246
+        },
+        {
+          "lat": 19.85264,
+          "lon": 75.2629
+        },
+        {
+          "lat": 19.85148,
+          "lon": 75.26233
+        },
+        {
+          "lat": 19.84704,
+          "lon": 75.26591
+        },
+        {
+          "lat": 19.84295,
+          "lon": 75.25966
+        },
+        {
+          "lat": 19.84492,
+          "lon": 75.25818
+        },
+        {
+          "lat": 19.8428,
+          "lon": 75.25502
+        },
+        {
+          "lat": 19.84682,
+          "lon": 75.25213
+        },
+        {
+          "lat": 19.84707,
+          "lon": 75.2525
+        },
+        {
+          "lat": 19.84086,
+          "lon": 75.25666
+        },
+        {
+          "lat": 19.84313,
+          "lon": 75.25991
+        },
+        {
+          "lat": 19.84028,
+          "lon": 75.25606
+        },
+        {
+          "lat": 19.83719,
+          "lon": 75.25343
+        },
+        {
+          "lat": 19.83847,
+          "lon": 75.25153
+        },
+        {
+          "lat": 19.83896,
+          "lon": 75.24659
+        },
+        {
+          "lat": 19.8428,
+          "lon": 75.24692
+        },
+        {
+          "lat": 19.84693,
+          "lon": 75.24285
+        },
+        {
+          "lat": 19.84658,
+          "lon": 75.24205
+        },
+        {
+          "lat": 19.84482,
+          "lon": 75.23683
+        },
+        {
+          "lat": 19.8437,
+          "lon": 75.23738
+        },
+        {
+          "lat": 19.83974,
+          "lon": 75.23698
+        },
+        {
+          "lat": 19.84006,
+          "lon": 75.2335
+        },
+        {
+          "lat": 19.84305,
+          "lon": 75.22196
+        },
+        {
+          "lat": 19.84173,
+          "lon": 75.22152
+        },
+        {
+          "lat": 19.8431,
+          "lon": 75.21769
+        },
+        {
+          "lat": 19.84102,
+          "lon": 75.21814
+        },
+        {
+          "lat": 19.84062,
+          "lon": 75.21683
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [
+        360,
+        380,
+        400,
+        420,
+        440,
+        460,
+        480,
+        500,
+        520,
+        540,
+        560,
+        580,
+        600,
+        620,
+        640,
+        660,
+        680,
+        700,
+        720,
+        740,
+        760,
+        780,
+        800,
+        820,
+        840,
+        860,
+        880,
+        900,
+        920,
+        940,
+        960,
+        980,
+        1000,
+        1020,
+        1040,
+        1060,
+        1080,
+        1100,
+        1120,
+        1140,
+        1160,
+        1180,
+        1200,
+        1220,
+        1240,
+        1260,
+        1280
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Direct Railway Station service to Bajaj Nagar, Waluj MIDC, and Ranjangaon."
+    },
+    {
+      "routeId": "route_36_down",
+      "routeNumber": "36",
+      "nameEn": "Railway Station – Waluj – Ranjangaon",
+      "nameMr": "रेल्वे स्टेशन – वाळूज – रांजणगाव",
+      "direction": "DOWN",
+      "headsignEn": "Railway Station",
+      "headsignMr": "रेल्वे स्टेशन",
+      "orderedStopIds": [
+        "stop_ranjangaon",
+        "stop_waluj",
+        "stop_more_chowk",
+        "stop_bajaj_nagar",
+        "stop_pandharpur",
+        "stop_nagar_naka",
+        "stop_mahavir_chowk",
+        "stop_railway_station"
+      ],
+      "polyline": [
+        {
+          "lat": 19.84062,
+          "lon": 75.21683
+        },
+        {
+          "lat": 19.84102,
+          "lon": 75.21814
+        },
+        {
+          "lat": 19.84318,
+          "lon": 75.21768
+        },
+        {
+          "lat": 19.84262,
+          "lon": 75.21941
+        },
+        {
+          "lat": 19.8436,
+          "lon": 75.22042
+        },
+        {
+          "lat": 19.8466,
+          "lon": 75.22098
+        },
+        {
+          "lat": 19.84571,
+          "lon": 75.2257
+        },
+        {
+          "lat": 19.84963,
+          "lon": 75.22708
+        },
+        {
+          "lat": 19.84963,
+          "lon": 75.23842
+        },
+        {
+          "lat": 19.84632,
+          "lon": 75.24147
+        },
+        {
+          "lat": 19.84658,
+          "lon": 75.24205
+        },
+        {
+          "lat": 19.84693,
+          "lon": 75.24285
+        },
+        {
+          "lat": 19.8428,
+          "lon": 75.24692
+        },
+        {
+          "lat": 19.83896,
+          "lon": 75.24659
+        },
+        {
+          "lat": 19.83855,
+          "lon": 75.25153
+        },
+        {
+          "lat": 19.8374,
+          "lon": 75.25349
+        },
+        {
+          "lat": 19.84086,
+          "lon": 75.25666
+        },
+        {
+          "lat": 19.84682,
+          "lon": 75.25213
+        },
+        {
+          "lat": 19.84952,
+          "lon": 75.25613
+        },
+        {
+          "lat": 19.8511,
+          "lon": 75.2557
+        },
+        {
+          "lat": 19.85398,
+          "lon": 75.25998
+        },
+        {
+          "lat": 19.85984,
+          "lon": 75.25592
+        },
+        {
+          "lat": 19.86008,
+          "lon": 75.25651
+        },
+        {
+          "lat": 19.85418,
+          "lon": 75.26033
+        },
+        {
+          "lat": 19.85517,
+          "lon": 75.2618
+        },
+        {
+          "lat": 19.85432,
+          "lon": 75.26246
+        },
+        {
+          "lat": 19.85264,
+          "lon": 75.2629
+        },
+        {
+          "lat": 19.85148,
+          "lon": 75.26233
+        },
+        {
+          "lat": 19.84722,
+          "lon": 75.26605
+        },
+        {
+          "lat": 19.85214,
+          "lon": 75.27262
+        },
+        {
+          "lat": 19.86051,
+          "lon": 75.27918
+        },
+        {
+          "lat": 19.86757,
+          "lon": 75.28633
+        },
+        {
+          "lat": 19.87069,
+          "lon": 75.29084
+        },
+        {
+          "lat": 19.87629,
+          "lon": 75.30147
+        },
+        {
+          "lat": 19.8772,
+          "lon": 75.30409
+        },
+        {
+          "lat": 19.87464,
+          "lon": 75.31119
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87234,
+          "lon": 75.32168
+        },
+        {
+          "lat": 19.87122,
+          "lon": 75.32135
+        },
+        {
+          "lat": 19.86985,
+          "lon": 75.31998
+        },
+        {
+          "lat": 19.86754,
+          "lon": 75.31984
+        },
+        {
+          "lat": 19.86376,
+          "lon": 75.3164
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 360,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [
+        360,
+        380,
+        400,
+        420,
+        440,
+        460,
+        480,
+        500,
+        520,
+        540,
+        560,
+        580,
+        600,
+        620,
+        640,
+        660,
+        680,
+        700,
+        720,
+        740,
+        760,
+        780,
+        800,
+        820,
+        840,
+        860,
+        880,
+        900,
+        920,
+        940,
+        960,
+        980,
+        1000,
+        1020,
+        1040,
+        1060,
+        1080,
+        1100,
+        1120,
+        1140,
+        1160,
+        1180,
+        1200,
+        1220,
+        1240,
+        1260,
+        1280
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Direct Railway Station service to Bajaj Nagar, Waluj MIDC, and Ranjangaon."
+    },
+    {
+      "routeId": "route_17_up",
+      "routeNumber": "17",
+      "nameEn": "CBS – Daulatabad Fort",
+      "nameMr": "सीबीएस – दौलताबाद किल्ला",
+      "direction": "UP",
+      "headsignEn": "Daulatabad Fort",
+      "headsignMr": "दौलताबाद किल्ला",
+      "orderedStopIds": [
+        "stop_cbs",
+        "stop_mill_corner",
+        "stop_nagar_naka",
+        "stop_mitmita",
+        "stop_daulatabad"
+      ],
+      "polyline": [
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88405,
+          "lon": 75.31691
+        },
+        {
+          "lat": 19.88486,
+          "lon": 75.31761
+        },
+        {
+          "lat": 19.88543,
+          "lon": 75.31815
+        },
+        {
+          "lat": 19.8839,
+          "lon": 75.31709
+        },
+        {
+          "lat": 19.88364,
+          "lon": 75.31549
+        },
+        {
+          "lat": 19.88475,
+          "lon": 75.30828
+        },
+        {
+          "lat": 19.87971,
+          "lon": 75.30697
+        },
+        {
+          "lat": 19.87692,
+          "lon": 75.30478
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.30072
+        },
+        {
+          "lat": 19.87629,
+          "lon": 75.30147
+        },
+        {
+          "lat": 19.877,
+          "lon": 75.30482
+        },
+        {
+          "lat": 19.87592,
+          "lon": 75.30078
+        },
+        {
+          "lat": 19.87957,
+          "lon": 75.29724
+        },
+        {
+          "lat": 19.89241,
+          "lon": 75.27653
+        },
+        {
+          "lat": 19.89741,
+          "lon": 75.26819
+        },
+        {
+          "lat": 19.8964,
+          "lon": 75.26748
+        },
+        {
+          "lat": 19.89741,
+          "lon": 75.26819
+        },
+        {
+          "lat": 19.90089,
+          "lon": 75.26224
+        },
+        {
+          "lat": 19.91229,
+          "lon": 75.23432
+        },
+        {
+          "lat": 19.92049,
+          "lon": 75.2337
+        },
+        {
+          "lat": 19.92591,
+          "lon": 75.23063
+        },
+        {
+          "lat": 19.93215,
+          "lon": 75.22957
+        },
+        {
+          "lat": 19.93456,
+          "lon": 75.22662
+        },
+        {
+          "lat": 19.93699,
+          "lon": 75.22627
+        },
+        {
+          "lat": 19.93893,
+          "lon": 75.22022
+        },
+        {
+          "lat": 19.93948,
+          "lon": 75.21995
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1230,
+      "headwayMinutes": 30,
+      "terminalDeparturesMinutes": [
+        390,
+        420,
+        450,
+        480,
+        510,
+        540,
+        570,
+        600,
+        630,
+        660,
+        690,
+        720,
+        750,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990,
+        1020,
+        1050,
+        1080,
+        1110,
+        1140,
+        1170,
+        1200,
+        1230
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Schedule (Aug 2022)",
+      "verifiedDate": "2022-08-18",
+      "notes": "Heritage corridor from CBS via Nagar Naka and Mitmita to Daulatabad (Devgiri) Fort."
+    },
+    {
+      "routeId": "route_17_down",
+      "routeNumber": "17",
+      "nameEn": "CBS – Daulatabad Fort",
+      "nameMr": "सीबीएस – दौलताबाद किल्ला",
+      "direction": "DOWN",
+      "headsignEn": "Central Bus Stand (CBS)",
+      "headsignMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "orderedStopIds": [
+        "stop_daulatabad",
+        "stop_mitmita",
+        "stop_nagar_naka",
+        "stop_mill_corner",
+        "stop_cbs"
+      ],
+      "polyline": [
+        {
+          "lat": 19.93948,
+          "lon": 75.21995
+        },
+        {
+          "lat": 19.93699,
+          "lon": 75.22627
+        },
+        {
+          "lat": 19.93456,
+          "lon": 75.22662
+        },
+        {
+          "lat": 19.93215,
+          "lon": 75.22957
+        },
+        {
+          "lat": 19.92591,
+          "lon": 75.23063
+        },
+        {
+          "lat": 19.92049,
+          "lon": 75.2337
+        },
+        {
+          "lat": 19.91234,
+          "lon": 75.2344
+        },
+        {
+          "lat": 19.90089,
+          "lon": 75.26224
+        },
+        {
+          "lat": 19.89741,
+          "lon": 75.26819
+        },
+        {
+          "lat": 19.8964,
+          "lon": 75.26748
+        },
+        {
+          "lat": 19.89741,
+          "lon": 75.26819
+        },
+        {
+          "lat": 19.87957,
+          "lon": 75.29724
+        },
+        {
+          "lat": 19.87643,
+          "lon": 75.3004
+        },
+        {
+          "lat": 19.87629,
+          "lon": 75.30147
+        },
+        {
+          "lat": 19.877,
+          "lon": 75.30482
+        },
+        {
+          "lat": 19.87971,
+          "lon": 75.30697
+        },
+        {
+          "lat": 19.88484,
+          "lon": 75.30824
+        },
+        {
+          "lat": 19.88364,
+          "lon": 75.31549
+        },
+        {
+          "lat": 19.88486,
+          "lon": 75.31761
+        },
+        {
+          "lat": 19.88543,
+          "lon": 75.31815
+        },
+        {
+          "lat": 19.88379,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87847,
+          "lon": 75.3176
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1230,
+      "headwayMinutes": 30,
+      "terminalDeparturesMinutes": [
+        390,
+        420,
+        450,
+        480,
+        510,
+        540,
+        570,
+        600,
+        630,
+        660,
+        690,
+        720,
+        750,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990,
+        1020,
+        1050,
+        1080,
+        1110,
+        1140,
+        1170,
+        1200,
+        1230
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Schedule (Aug 2022)",
+      "verifiedDate": "2022-08-18",
+      "notes": "Heritage corridor from CBS via Nagar Naka and Mitmita to Daulatabad (Devgiri) Fort."
+    },
+    {
+      "routeId": "route_8_up",
+      "routeNumber": "8",
+      "nameEn": "Railway Station – Dr. BAMU – Bibi Ka Maqbara – Caves",
+      "nameMr": "रेल्वे स्टेशन – डॉ. बामू – बीबी का मकबरा – लेणी",
+      "direction": "UP",
+      "headsignEn": "Aurangabad Caves",
+      "headsignMr": "औरंगाबाद लेणी",
+      "orderedStopIds": [
+        "stop_railway_station",
+        "stop_mahavir_chowk",
+        "stop_cbs",
+        "stop_mill_corner",
+        "stop_bamu",
+        "stop_maqbara",
+        "stop_caves"
+      ],
+      "polyline": [
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.8698,
+          "lon": 75.31228
+        },
+        {
+          "lat": 19.87401,
+          "lon": 75.31523
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87383,
+          "lon": 75.31521
+        },
+        {
+          "lat": 19.87772,
+          "lon": 75.31747
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88405,
+          "lon": 75.31691
+        },
+        {
+          "lat": 19.88486,
+          "lon": 75.31761
+        },
+        {
+          "lat": 19.8875,
+          "lon": 75.32004
+        },
+        {
+          "lat": 19.88769,
+          "lon": 75.31829
+        },
+        {
+          "lat": 19.88985,
+          "lon": 75.3158
+        },
+        {
+          "lat": 19.88978,
+          "lon": 75.31191
+        },
+        {
+          "lat": 19.8924,
+          "lon": 75.3147
+        },
+        {
+          "lat": 19.89541,
+          "lon": 75.31137
+        },
+        {
+          "lat": 19.90058,
+          "lon": 75.31151
+        },
+        {
+          "lat": 19.90177,
+          "lon": 75.31031
+        },
+        {
+          "lat": 19.90188,
+          "lon": 75.31122
+        },
+        {
+          "lat": 19.90436,
+          "lon": 75.31143
+        },
+        {
+          "lat": 19.90502,
+          "lon": 75.31339
+        },
+        {
+          "lat": 19.90385,
+          "lon": 75.31857
+        },
+        {
+          "lat": 19.89932,
+          "lon": 75.31857
+        },
+        {
+          "lat": 19.89887,
+          "lon": 75.31973
+        },
+        {
+          "lat": 19.89937,
+          "lon": 75.32158
+        },
+        {
+          "lat": 19.90114,
+          "lon": 75.32199
+        },
+        {
+          "lat": 19.9026,
+          "lon": 75.32227
+        },
+        {
+          "lat": 19.89945,
+          "lon": 75.32164
+        },
+        {
+          "lat": 19.89887,
+          "lon": 75.31973
+        },
+        {
+          "lat": 19.89808,
+          "lon": 75.31974
+        },
+        {
+          "lat": 19.89909,
+          "lon": 75.31954
+        },
+        {
+          "lat": 19.89948,
+          "lon": 75.31836
+        },
+        {
+          "lat": 19.9054,
+          "lon": 75.31842
+        },
+        {
+          "lat": 19.9124,
+          "lon": 75.31704
+        },
+        {
+          "lat": 19.91691,
+          "lon": 75.31735
+        },
+        {
+          "lat": 19.91762,
+          "lon": 75.31611
+        },
+        {
+          "lat": 19.91665,
+          "lon": 75.31239
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1230,
+      "headwayMinutes": 25,
+      "terminalDeparturesMinutes": [
+        390,
+        415,
+        440,
+        465,
+        490,
+        515,
+        540,
+        565,
+        590,
+        615,
+        640,
+        665,
+        690,
+        715,
+        740,
+        765,
+        790,
+        815,
+        840,
+        865,
+        890,
+        915,
+        940,
+        965,
+        990,
+        1015,
+        1040,
+        1065,
+        1090,
+        1115,
+        1140,
+        1165,
+        1190,
+        1215
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Schedule (Aug 2022)",
+      "verifiedDate": "2022-08-18",
+      "notes": "University and heritage service connecting Railway Station, CBS, Dr. BAMU, Bibi Ka Maqbara, and Caves."
+    },
+    {
+      "routeId": "route_8_down",
+      "routeNumber": "8",
+      "nameEn": "Railway Station – Dr. BAMU – Bibi Ka Maqbara – Caves",
+      "nameMr": "रेल्वे स्टेशन – डॉ. बामू – बीबी का मकबरा – लेणी",
+      "direction": "DOWN",
+      "headsignEn": "Railway Station",
+      "headsignMr": "रेल्वे स्टेशन",
+      "orderedStopIds": [
+        "stop_caves",
+        "stop_maqbara",
+        "stop_bamu",
+        "stop_mill_corner",
+        "stop_cbs",
+        "stop_mahavir_chowk",
+        "stop_railway_station"
+      ],
+      "polyline": [
+        {
+          "lat": 19.91665,
+          "lon": 75.31239
+        },
+        {
+          "lat": 19.91762,
+          "lon": 75.31611
+        },
+        {
+          "lat": 19.91691,
+          "lon": 75.31735
+        },
+        {
+          "lat": 19.9124,
+          "lon": 75.31704
+        },
+        {
+          "lat": 19.9056,
+          "lon": 75.31839
+        },
+        {
+          "lat": 19.89948,
+          "lon": 75.31836
+        },
+        {
+          "lat": 19.89887,
+          "lon": 75.31973
+        },
+        {
+          "lat": 19.89935,
+          "lon": 75.32154
+        },
+        {
+          "lat": 19.90114,
+          "lon": 75.32199
+        },
+        {
+          "lat": 19.9026,
+          "lon": 75.32227
+        },
+        {
+          "lat": 19.89945,
+          "lon": 75.32164
+        },
+        {
+          "lat": 19.89887,
+          "lon": 75.31973
+        },
+        {
+          "lat": 19.8981,
+          "lon": 75.3196
+        },
+        {
+          "lat": 19.89909,
+          "lon": 75.31954
+        },
+        {
+          "lat": 19.89948,
+          "lon": 75.31836
+        },
+        {
+          "lat": 19.90385,
+          "lon": 75.31857
+        },
+        {
+          "lat": 19.90502,
+          "lon": 75.31339
+        },
+        {
+          "lat": 19.90436,
+          "lon": 75.31143
+        },
+        {
+          "lat": 19.90188,
+          "lon": 75.31122
+        },
+        {
+          "lat": 19.90177,
+          "lon": 75.31031
+        },
+        {
+          "lat": 19.90058,
+          "lon": 75.31151
+        },
+        {
+          "lat": 19.89541,
+          "lon": 75.31137
+        },
+        {
+          "lat": 19.89239,
+          "lon": 75.31485
+        },
+        {
+          "lat": 19.88909,
+          "lon": 75.31133
+        },
+        {
+          "lat": 19.88477,
+          "lon": 75.3082
+        },
+        {
+          "lat": 19.88364,
+          "lon": 75.31549
+        },
+        {
+          "lat": 19.88486,
+          "lon": 75.31761
+        },
+        {
+          "lat": 19.88543,
+          "lon": 75.31815
+        },
+        {
+          "lat": 19.88379,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87847,
+          "lon": 75.3176
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87803,
+          "lon": 75.31766
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.31568
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87234,
+          "lon": 75.32168
+        },
+        {
+          "lat": 19.87122,
+          "lon": 75.32135
+        },
+        {
+          "lat": 19.86985,
+          "lon": 75.31998
+        },
+        {
+          "lat": 19.86754,
+          "lon": 75.31984
+        },
+        {
+          "lat": 19.86376,
+          "lon": 75.3164
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1230,
+      "headwayMinutes": 25,
+      "terminalDeparturesMinutes": [
+        390,
+        415,
+        440,
+        465,
+        490,
+        515,
+        540,
+        565,
+        590,
+        615,
+        640,
+        665,
+        690,
+        715,
+        740,
+        765,
+        790,
+        815,
+        840,
+        865,
+        890,
+        915,
+        940,
+        965,
+        990,
+        1015,
+        1040,
+        1065,
+        1090,
+        1115,
+        1140,
+        1165,
+        1190,
+        1215
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Schedule (Aug 2022)",
+      "verifiedDate": "2022-08-18",
+      "notes": "University and heritage service connecting Railway Station, CBS, Dr. BAMU, Bibi Ka Maqbara, and Caves."
+    },
+    {
+      "routeId": "route_5_up",
+      "routeNumber": "5",
+      "nameEn": "Railway Station – Darga – Sutgirni – CIDCO",
+      "nameMr": "रेल्वे स्टेशन – दर्गा – सूतगिरणी – सिडको",
+      "direction": "UP",
+      "headsignEn": "CIDCO Bus Stand",
+      "headsignMr": "सिडको बस स्थानक",
+      "orderedStopIds": [
+        "stop_railway_station",
+        "stop_govt_polytechnic",
+        "stop_darga",
+        "stop_sutgirni_chowk",
+        "stop_shivaji_nagar",
+        "stop_kamgar_chowk",
+        "stop_cidco"
+      ],
+      "polyline": [
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86069,
+          "lon": 75.31017
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.86091,
+          "lon": 75.3113
+        },
+        {
+          "lat": 19.86207,
+          "lon": 75.31366
+        },
+        {
+          "lat": 19.86003,
+          "lon": 75.31565
+        },
+        {
+          "lat": 19.85918,
+          "lon": 75.32197
+        },
+        {
+          "lat": 19.85894,
+          "lon": 75.32192
+        },
+        {
+          "lat": 19.85853,
+          "lon": 75.32382
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.32457
+        },
+        {
+          "lat": 19.86249,
+          "lon": 75.32706
+        },
+        {
+          "lat": 19.85798,
+          "lon": 75.33432
+        },
+        {
+          "lat": 19.85869,
+          "lon": 75.33458
+        },
+        {
+          "lat": 19.85964,
+          "lon": 75.3349
+        },
+        {
+          "lat": 19.85798,
+          "lon": 75.33451
+        },
+        {
+          "lat": 19.85863,
+          "lon": 75.33724
+        },
+        {
+          "lat": 19.85916,
+          "lon": 75.34675
+        },
+        {
+          "lat": 19.8591,
+          "lon": 75.34615
+        },
+        {
+          "lat": 19.85909,
+          "lon": 75.34546
+        },
+        {
+          "lat": 19.85904,
+          "lon": 75.34832
+        },
+        {
+          "lat": 19.85832,
+          "lon": 75.35034
+        },
+        {
+          "lat": 19.85996,
+          "lon": 75.35051
+        },
+        {
+          "lat": 19.85994,
+          "lon": 75.35161
+        },
+        {
+          "lat": 19.86205,
+          "lon": 75.35299
+        },
+        {
+          "lat": 19.861,
+          "lon": 75.3558
+        },
+        {
+          "lat": 19.86198,
+          "lon": 75.35609
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.35622
+        },
+        {
+          "lat": 19.86239,
+          "lon": 75.35668
+        },
+        {
+          "lat": 19.86324,
+          "lon": 75.3566
+        },
+        {
+          "lat": 19.86329,
+          "lon": 75.357
+        },
+        {
+          "lat": 19.86481,
+          "lon": 75.35489
+        },
+        {
+          "lat": 19.86617,
+          "lon": 75.35554
+        },
+        {
+          "lat": 19.86567,
+          "lon": 75.35661
+        },
+        {
+          "lat": 19.86595,
+          "lon": 75.35989
+        },
+        {
+          "lat": 19.8656,
+          "lon": 75.36732
+        },
+        {
+          "lat": 19.86931,
+          "lon": 75.36708
+        },
+        {
+          "lat": 19.87368,
+          "lon": 75.36689
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87574,
+          "lon": 75.36745
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 375,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Southern bypass corridor linking Railway Station, Osmanpura/Govt Polytechnic, Darga, Sutgirni Chowk, and CIDCO."
+    },
+    {
+      "routeId": "route_5_down",
+      "routeNumber": "5",
+      "nameEn": "Railway Station – Darga – Sutgirni – CIDCO",
+      "nameMr": "रेल्वे स्टेशन – दर्गा – सूतगिरणी – सिडको",
+      "direction": "DOWN",
+      "headsignEn": "Railway Station",
+      "headsignMr": "रेल्वे स्टेशन",
+      "orderedStopIds": [
+        "stop_cidco",
+        "stop_kamgar_chowk",
+        "stop_shivaji_nagar",
+        "stop_sutgirni_chowk",
+        "stop_darga",
+        "stop_govt_polytechnic",
+        "stop_railway_station"
+      ],
+      "polyline": [
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.87366,
+          "lon": 75.36698
+        },
+        {
+          "lat": 19.86931,
+          "lon": 75.36708
+        },
+        {
+          "lat": 19.8655,
+          "lon": 75.36744
+        },
+        {
+          "lat": 19.86588,
+          "lon": 75.35954
+        },
+        {
+          "lat": 19.86563,
+          "lon": 75.35703
+        },
+        {
+          "lat": 19.86279,
+          "lon": 75.35736
+        },
+        {
+          "lat": 19.86324,
+          "lon": 75.3566
+        },
+        {
+          "lat": 19.86239,
+          "lon": 75.35668
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.35622
+        },
+        {
+          "lat": 19.86198,
+          "lon": 75.35609
+        },
+        {
+          "lat": 19.85959,
+          "lon": 75.35577
+        },
+        {
+          "lat": 19.85971,
+          "lon": 75.3549
+        },
+        {
+          "lat": 19.8569,
+          "lon": 75.35276
+        },
+        {
+          "lat": 19.8587,
+          "lon": 75.34945
+        },
+        {
+          "lat": 19.8591,
+          "lon": 75.34615
+        },
+        {
+          "lat": 19.85857,
+          "lon": 75.3373
+        },
+        {
+          "lat": 19.85787,
+          "lon": 75.33439
+        },
+        {
+          "lat": 19.85869,
+          "lon": 75.33458
+        },
+        {
+          "lat": 19.85962,
+          "lon": 75.33499
+        },
+        {
+          "lat": 19.85787,
+          "lon": 75.33439
+        },
+        {
+          "lat": 19.86248,
+          "lon": 75.32729
+        },
+        {
+          "lat": 19.86233,
+          "lon": 75.32456
+        },
+        {
+          "lat": 19.85853,
+          "lon": 75.32382
+        },
+        {
+          "lat": 19.85894,
+          "lon": 75.32192
+        },
+        {
+          "lat": 19.85918,
+          "lon": 75.32197
+        },
+        {
+          "lat": 19.86003,
+          "lon": 75.31565
+        },
+        {
+          "lat": 19.86197,
+          "lon": 75.31374
+        },
+        {
+          "lat": 19.86061,
+          "lon": 75.31127
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 375,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Southern bypass corridor linking Railway Station, Osmanpura/Govt Polytechnic, Darga, Sutgirni Chowk, and CIDCO."
+    },
+    {
+      "routeId": "route_10_up",
+      "routeNumber": "10",
+      "nameEn": "CBS – Darga – Deolai Chowk – CIDCO",
+      "nameMr": "सीबीएस – दर्गा – देवळाई चौक – सिडको",
+      "direction": "UP",
+      "headsignEn": "CIDCO Bus Stand",
+      "headsignMr": "सिडको बस स्थानक",
+      "orderedStopIds": [
+        "stop_cbs",
+        "stop_kranti_chowk",
+        "stop_darga",
+        "stop_sutgirni_chowk",
+        "stop_deolai_chowk",
+        "stop_shivaji_nagar",
+        "stop_high_court",
+        "stop_cidco"
+      ],
+      "polyline": [
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.88171,
+          "lon": 75.31755
+        },
+        {
+          "lat": 19.87961,
+          "lon": 75.31734
+        },
+        {
+          "lat": 19.87803,
+          "lon": 75.31766
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.31681
+        },
+        {
+          "lat": 19.87422,
+          "lon": 75.31572
+        },
+        {
+          "lat": 19.87383,
+          "lon": 75.31592
+        },
+        {
+          "lat": 19.87214,
+          "lon": 75.32294
+        },
+        {
+          "lat": 19.87229,
+          "lon": 75.32575
+        },
+        {
+          "lat": 19.87353,
+          "lon": 75.3286
+        },
+        {
+          "lat": 19.87323,
+          "lon": 75.32875
+        },
+        {
+          "lat": 19.87158,
+          "lon": 75.32802
+        },
+        {
+          "lat": 19.87139,
+          "lon": 75.33139
+        },
+        {
+          "lat": 19.87184,
+          "lon": 75.33183
+        },
+        {
+          "lat": 19.87418,
+          "lon": 75.3313
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.8722,
+          "lon": 75.32577
+        },
+        {
+          "lat": 19.87064,
+          "lon": 75.32594
+        },
+        {
+          "lat": 19.87004,
+          "lon": 75.32634
+        },
+        {
+          "lat": 19.87028,
+          "lon": 75.32714
+        },
+        {
+          "lat": 19.86929,
+          "lon": 75.3252
+        },
+        {
+          "lat": 19.86412,
+          "lon": 75.32485
+        },
+        {
+          "lat": 19.85798,
+          "lon": 75.33432
+        },
+        {
+          "lat": 19.85869,
+          "lon": 75.33458
+        },
+        {
+          "lat": 19.85964,
+          "lon": 75.3349
+        },
+        {
+          "lat": 19.85798,
+          "lon": 75.33451
+        },
+        {
+          "lat": 19.85863,
+          "lon": 75.33724
+        },
+        {
+          "lat": 19.85916,
+          "lon": 75.34675
+        },
+        {
+          "lat": 19.8591,
+          "lon": 75.34615
+        },
+        {
+          "lat": 19.85909,
+          "lon": 75.34546
+        },
+        {
+          "lat": 19.85904,
+          "lon": 75.34832
+        },
+        {
+          "lat": 19.85852,
+          "lon": 75.34982
+        },
+        {
+          "lat": 19.85035,
+          "lon": 75.35215
+        },
+        {
+          "lat": 19.85066,
+          "lon": 75.35696
+        },
+        {
+          "lat": 19.85132,
+          "lon": 75.35692
+        },
+        {
+          "lat": 19.85136,
+          "lon": 75.35655
+        },
+        {
+          "lat": 19.85321,
+          "lon": 75.35683
+        },
+        {
+          "lat": 19.85348,
+          "lon": 75.3572
+        },
+        {
+          "lat": 19.852,
+          "lon": 75.35699
+        },
+        {
+          "lat": 19.85059,
+          "lon": 75.35696
+        },
+        {
+          "lat": 19.85075,
+          "lon": 75.35955
+        },
+        {
+          "lat": 19.85047,
+          "lon": 75.36082
+        },
+        {
+          "lat": 19.85062,
+          "lon": 75.35888
+        },
+        {
+          "lat": 19.8501,
+          "lon": 75.35216
+        },
+        {
+          "lat": 19.85494,
+          "lon": 75.35088
+        },
+        {
+          "lat": 19.85537,
+          "lon": 75.35175
+        },
+        {
+          "lat": 19.85971,
+          "lon": 75.3549
+        },
+        {
+          "lat": 19.85959,
+          "lon": 75.35577
+        },
+        {
+          "lat": 19.86198,
+          "lon": 75.35609
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.35622
+        },
+        {
+          "lat": 19.86239,
+          "lon": 75.35668
+        },
+        {
+          "lat": 19.86324,
+          "lon": 75.3566
+        },
+        {
+          "lat": 19.86329,
+          "lon": 75.357
+        },
+        {
+          "lat": 19.86481,
+          "lon": 75.35489
+        },
+        {
+          "lat": 19.8661,
+          "lon": 75.35549
+        },
+        {
+          "lat": 19.86855,
+          "lon": 75.35047
+        },
+        {
+          "lat": 19.87175,
+          "lon": 75.35203
+        },
+        {
+          "lat": 19.87544,
+          "lon": 75.35241
+        },
+        {
+          "lat": 19.87497,
+          "lon": 75.35479
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87481,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35991
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.87486,
+          "lon": 75.36201
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.36668
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87574,
+          "lon": 75.36745
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1260,
+      "headwayMinutes": 25,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Schedule (Aug 2022)",
+      "verifiedDate": "2022-08-18",
+      "notes": "Connects CBS and Kranti Chowk to Garkheda, Sutgirni Chowk, Deolai Chowk, and CIDCO."
+    },
+    {
+      "routeId": "route_10_down",
+      "routeNumber": "10",
+      "nameEn": "CBS – Darga – Deolai Chowk – CIDCO",
+      "nameMr": "सीबीएस – दर्गा – देवळाई चौक – सिडको",
+      "direction": "DOWN",
+      "headsignEn": "Central Bus Stand (CBS)",
+      "headsignMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "orderedStopIds": [
+        "stop_cidco",
+        "stop_high_court",
+        "stop_shivaji_nagar",
+        "stop_deolai_chowk",
+        "stop_sutgirni_chowk",
+        "stop_darga",
+        "stop_kranti_chowk",
+        "stop_cbs"
+      ],
+      "polyline": [
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.87381,
+          "lon": 75.36696
+        },
+        {
+          "lat": 19.87478,
+          "lon": 75.36193
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87472,
+          "lon": 75.35488
+        },
+        {
+          "lat": 19.87518,
+          "lon": 75.35249
+        },
+        {
+          "lat": 19.87157,
+          "lon": 75.35207
+        },
+        {
+          "lat": 19.86859,
+          "lon": 75.35062
+        },
+        {
+          "lat": 19.86617,
+          "lon": 75.35554
+        },
+        {
+          "lat": 19.86481,
+          "lon": 75.35489
+        },
+        {
+          "lat": 19.86329,
+          "lon": 75.357
+        },
+        {
+          "lat": 19.86324,
+          "lon": 75.3566
+        },
+        {
+          "lat": 19.86239,
+          "lon": 75.35668
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.35622
+        },
+        {
+          "lat": 19.86198,
+          "lon": 75.35609
+        },
+        {
+          "lat": 19.85959,
+          "lon": 75.35577
+        },
+        {
+          "lat": 19.85971,
+          "lon": 75.3549
+        },
+        {
+          "lat": 19.85537,
+          "lon": 75.35175
+        },
+        {
+          "lat": 19.85494,
+          "lon": 75.35088
+        },
+        {
+          "lat": 19.85035,
+          "lon": 75.35215
+        },
+        {
+          "lat": 19.85066,
+          "lon": 75.35696
+        },
+        {
+          "lat": 19.85132,
+          "lon": 75.35692
+        },
+        {
+          "lat": 19.85136,
+          "lon": 75.35655
+        },
+        {
+          "lat": 19.85321,
+          "lon": 75.35683
+        },
+        {
+          "lat": 19.85348,
+          "lon": 75.3572
+        },
+        {
+          "lat": 19.852,
+          "lon": 75.35699
+        },
+        {
+          "lat": 19.85059,
+          "lon": 75.35696
+        },
+        {
+          "lat": 19.85075,
+          "lon": 75.35955
+        },
+        {
+          "lat": 19.85047,
+          "lon": 75.36082
+        },
+        {
+          "lat": 19.85062,
+          "lon": 75.35888
+        },
+        {
+          "lat": 19.8501,
+          "lon": 75.35216
+        },
+        {
+          "lat": 19.85848,
+          "lon": 75.34975
+        },
+        {
+          "lat": 19.85896,
+          "lon": 75.34831
+        },
+        {
+          "lat": 19.8591,
+          "lon": 75.34615
+        },
+        {
+          "lat": 19.85857,
+          "lon": 75.3373
+        },
+        {
+          "lat": 19.85787,
+          "lon": 75.33439
+        },
+        {
+          "lat": 19.85869,
+          "lon": 75.33458
+        },
+        {
+          "lat": 19.86486,
+          "lon": 75.33659
+        },
+        {
+          "lat": 19.8698,
+          "lon": 75.33629
+        },
+        {
+          "lat": 19.87173,
+          "lon": 75.33571
+        },
+        {
+          "lat": 19.87496,
+          "lon": 75.3338
+        },
+        {
+          "lat": 19.8732,
+          "lon": 75.32863
+        },
+        {
+          "lat": 19.8722,
+          "lon": 75.32577
+        },
+        {
+          "lat": 19.87205,
+          "lon": 75.32291
+        },
+        {
+          "lat": 19.87378,
+          "lon": 75.31524
+        },
+        {
+          "lat": 19.87588,
+          "lon": 75.31683
+        },
+        {
+          "lat": 19.87772,
+          "lon": 75.31747
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1260,
+      "headwayMinutes": 25,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Schedule (Aug 2022)",
+      "verifiedDate": "2022-08-18",
+      "notes": "Connects CBS and Kranti Chowk to Garkheda, Sutgirni Chowk, Deolai Chowk, and CIDCO."
+    },
+    {
+      "routeId": "route_41_up",
+      "routeNumber": "41",
+      "nameEn": "CBS – Railway Station – Kanchanwadi",
+      "nameMr": "सीबीएस – रेल्वे स्टेशन – कांचनवाडी",
+      "direction": "UP",
+      "headsignEn": "Kanchanwadi",
+      "headsignMr": "कांचनवाडी",
+      "orderedStopIds": [
+        "stop_cbs",
+        "stop_mahavir_chowk",
+        "stop_railway_station",
+        "stop_govt_polytechnic",
+        "stop_kanchanwadi"
+      ],
+      "polyline": [
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        },
+        {
+          "lat": 19.88422,
+          "lon": 75.31707
+        },
+        {
+          "lat": 19.87803,
+          "lon": 75.31766
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.31568
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87234,
+          "lon": 75.32168
+        },
+        {
+          "lat": 19.87122,
+          "lon": 75.32135
+        },
+        {
+          "lat": 19.86985,
+          "lon": 75.31998
+        },
+        {
+          "lat": 19.86754,
+          "lon": 75.31984
+        },
+        {
+          "lat": 19.86376,
+          "lon": 75.3164
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.86095,
+          "lon": 75.31139
+        },
+        {
+          "lat": 19.86378,
+          "lon": 75.3162
+        },
+        {
+          "lat": 19.86242,
+          "lon": 75.32457
+        },
+        {
+          "lat": 19.85853,
+          "lon": 75.32382
+        },
+        {
+          "lat": 19.85842,
+          "lon": 75.32181
+        },
+        {
+          "lat": 19.85341,
+          "lon": 75.32175
+        },
+        {
+          "lat": 19.84382,
+          "lon": 75.32304
+        },
+        {
+          "lat": 19.84191,
+          "lon": 75.327
+        },
+        {
+          "lat": 19.8389,
+          "lon": 75.32643
+        },
+        {
+          "lat": 19.83522,
+          "lon": 75.32768
+        },
+        {
+          "lat": 19.82916,
+          "lon": 75.32761
+        },
+        {
+          "lat": 19.82883,
+          "lon": 75.32147
+        },
+        {
+          "lat": 19.82983,
+          "lon": 75.31347
+        },
+        {
+          "lat": 19.82901,
+          "lon": 75.31052
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1260,
+      "headwayMinutes": 30,
+      "terminalDeparturesMinutes": [
+        390,
+        420,
+        450,
+        480,
+        510,
+        540,
+        570,
+        600,
+        630,
+        660,
+        690,
+        720,
+        750,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990,
+        1020,
+        1050,
+        1080,
+        1110,
+        1140,
+        1170,
+        1200,
+        1230,
+        1260
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Paithan Road corridor serving Railway Station, Osmanpura, and Kanchanwadi."
+    },
+    {
+      "routeId": "route_41_down",
+      "routeNumber": "41",
+      "nameEn": "CBS – Railway Station – Kanchanwadi",
+      "nameMr": "सीबीएस – रेल्वे स्टेशन – कांचनवाडी",
+      "direction": "DOWN",
+      "headsignEn": "Central Bus Stand (CBS)",
+      "headsignMr": "मध्यवर्ती बस स्थानक (सीबीएस)",
+      "orderedStopIds": [
+        "stop_kanchanwadi",
+        "stop_govt_polytechnic",
+        "stop_railway_station",
+        "stop_mahavir_chowk",
+        "stop_cbs"
+      ],
+      "polyline": [
+        {
+          "lat": 19.82901,
+          "lon": 75.31052
+        },
+        {
+          "lat": 19.82421,
+          "lon": 75.30249
+        },
+        {
+          "lat": 19.82693,
+          "lon": 75.28995
+        },
+        {
+          "lat": 19.83342,
+          "lon": 75.29053
+        },
+        {
+          "lat": 19.83591,
+          "lon": 75.29217
+        },
+        {
+          "lat": 19.84224,
+          "lon": 75.29302
+        },
+        {
+          "lat": 19.84685,
+          "lon": 75.29466
+        },
+        {
+          "lat": 19.84796,
+          "lon": 75.29672
+        },
+        {
+          "lat": 19.85485,
+          "lon": 75.30214
+        },
+        {
+          "lat": 19.85231,
+          "lon": 75.31792
+        },
+        {
+          "lat": 19.85699,
+          "lon": 75.31902
+        },
+        {
+          "lat": 19.85669,
+          "lon": 75.32109
+        },
+        {
+          "lat": 19.85842,
+          "lon": 75.32181
+        },
+        {
+          "lat": 19.85853,
+          "lon": 75.32382
+        },
+        {
+          "lat": 19.86233,
+          "lon": 75.32456
+        },
+        {
+          "lat": 19.86361,
+          "lon": 75.31623
+        },
+        {
+          "lat": 19.8606,
+          "lon": 75.31072
+        },
+        {
+          "lat": 19.86101,
+          "lon": 75.3101
+        },
+        {
+          "lat": 19.8698,
+          "lon": 75.31228
+        },
+        {
+          "lat": 19.87401,
+          "lon": 75.31523
+        },
+        {
+          "lat": 19.87379,
+          "lon": 75.3161
+        },
+        {
+          "lat": 19.87224,
+          "lon": 75.32165
+        },
+        {
+          "lat": 19.87383,
+          "lon": 75.31521
+        },
+        {
+          "lat": 19.87772,
+          "lon": 75.31747
+        },
+        {
+          "lat": 19.88086,
+          "lon": 75.31737
+        }
+      ],
+      "serviceType": "TIMETABLE",
+      "firstBusMinutes": 390,
+      "lastBusMinutes": 1260,
+      "headwayMinutes": 30,
+      "terminalDeparturesMinutes": [
+        390,
+        420,
+        450,
+        480,
+        510,
+        540,
+        570,
+        600,
+        630,
+        660,
+        690,
+        720,
+        750,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990,
+        1020,
+        1050,
+        1080,
+        1110,
+        1140,
+        1170,
+        1200,
+        1230,
+        1260
+      ],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "TIMETABLE_WITH_EST_SEGMENTS",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Paithan Road corridor serving Railway Station, Osmanpura, and Kanchanwadi."
+    },
+    {
+      "routeId": "route_16_up",
+      "routeNumber": "16",
+      "nameEn": "Harsul T-Point – TV Center – CIDCO – Prozone Mall",
+      "nameMr": "हर्सूल टी-पॉईंट – टीव्ही सेंटर – सिडको – प्रोझोन मॉल",
+      "direction": "UP",
+      "headsignEn": "Prozone Mall",
+      "headsignMr": "प्रोझोन मॉल",
+      "orderedStopIds": [
+        "stop_harsul_t_point",
+        "stop_jaiswal_hall",
+        "stop_ambedkar_chowk",
+        "stop_tv_center",
+        "stop_seven_hill",
+        "stop_high_court",
+        "stop_cidco",
+        "stop_prozone"
+      ],
+      "polyline": [
+        {
+          "lat": 19.91456,
+          "lon": 75.35188
+        },
+        {
+          "lat": 19.91502,
+          "lon": 75.35264
+        },
+        {
+          "lat": 19.90999,
+          "lon": 75.35334
+        },
+        {
+          "lat": 19.90459,
+          "lon": 75.35741
+        },
+        {
+          "lat": 19.90507,
+          "lon": 75.35691
+        },
+        {
+          "lat": 19.90826,
+          "lon": 75.3545
+        },
+        {
+          "lat": 19.89818,
+          "lon": 75.36235
+        },
+        {
+          "lat": 19.8958,
+          "lon": 75.35788
+        },
+        {
+          "lat": 19.89544,
+          "lon": 75.35601
+        },
+        {
+          "lat": 19.89558,
+          "lon": 75.35415
+        },
+        {
+          "lat": 19.89246,
+          "lon": 75.35423
+        },
+        {
+          "lat": 19.89246,
+          "lon": 75.35497
+        },
+        {
+          "lat": 19.89192,
+          "lon": 75.35498
+        },
+        {
+          "lat": 19.89197,
+          "lon": 75.3545
+        },
+        {
+          "lat": 19.892,
+          "lon": 75.35424
+        },
+        {
+          "lat": 19.8861,
+          "lon": 75.35439
+        },
+        {
+          "lat": 19.88406,
+          "lon": 75.35489
+        },
+        {
+          "lat": 19.88292,
+          "lon": 75.35441
+        },
+        {
+          "lat": 19.88336,
+          "lon": 75.35378
+        },
+        {
+          "lat": 19.87541,
+          "lon": 75.35327
+        },
+        {
+          "lat": 19.87503,
+          "lon": 75.35321
+        },
+        {
+          "lat": 19.87518,
+          "lon": 75.35249
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.87544,
+          "lon": 75.35241
+        },
+        {
+          "lat": 19.87497,
+          "lon": 75.35479
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87481,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35899
+        },
+        {
+          "lat": 19.8737,
+          "lon": 75.35991
+        },
+        {
+          "lat": 19.8749,
+          "lon": 75.35993
+        },
+        {
+          "lat": 19.87486,
+          "lon": 75.36201
+        },
+        {
+          "lat": 19.87411,
+          "lon": 75.36668
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87574,
+          "lon": 75.36745
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.8741,
+          "lon": 75.36681
+        },
+        {
+          "lat": 19.8736,
+          "lon": 75.37013
+        },
+        {
+          "lat": 19.87608,
+          "lon": 75.37072
+        },
+        {
+          "lat": 19.87582,
+          "lon": 75.37191
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 375,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Eastern orbital link connecting Harsul, Hudco, TV Center, CIDCO, and Prozone Mall."
+    },
+    {
+      "routeId": "route_16_down",
+      "routeNumber": "16",
+      "nameEn": "Harsul T-Point – TV Center – CIDCO – Prozone Mall",
+      "nameMr": "हर्सूल टी-पॉईंट – टीव्ही सेंटर – सिडको – प्रोझोन मॉल",
+      "direction": "DOWN",
+      "headsignEn": "Harsul T-Point",
+      "headsignMr": "हर्सूल टी-पॉईंट",
+      "orderedStopIds": [
+        "stop_prozone",
+        "stop_cidco",
+        "stop_high_court",
+        "stop_seven_hill",
+        "stop_tv_center",
+        "stop_ambedkar_chowk",
+        "stop_jaiswal_hall",
+        "stop_harsul_t_point"
+      ],
+      "polyline": [
+        {
+          "lat": 19.87582,
+          "lon": 75.37191
+        },
+        {
+          "lat": 19.876,
+          "lon": 75.37078
+        },
+        {
+          "lat": 19.87337,
+          "lon": 75.37018
+        },
+        {
+          "lat": 19.87382,
+          "lon": 75.36685
+        },
+        {
+          "lat": 19.87556,
+          "lon": 75.36638
+        },
+        {
+          "lat": 19.87574,
+          "lon": 75.36745
+        },
+        {
+          "lat": 19.87559,
+          "lon": 75.36705
+        },
+        {
+          "lat": 19.87557,
+          "lon": 75.36646
+        },
+        {
+          "lat": 19.87381,
+          "lon": 75.36696
+        },
+        {
+          "lat": 19.87478,
+          "lon": 75.36193
+        },
+        {
+          "lat": 19.8748,
+          "lon": 75.35945
+        },
+        {
+          "lat": 19.87472,
+          "lon": 75.35488
+        },
+        {
+          "lat": 19.87518,
+          "lon": 75.35249
+        },
+        {
+          "lat": 19.87322,
+          "lon": 75.35225
+        },
+        {
+          "lat": 19.87415,
+          "lon": 75.35226
+        },
+        {
+          "lat": 19.87544,
+          "lon": 75.35241
+        },
+        {
+          "lat": 19.87548,
+          "lon": 75.35319
+        },
+        {
+          "lat": 19.8834,
+          "lon": 75.35372
+        },
+        {
+          "lat": 19.88304,
+          "lon": 75.35439
+        },
+        {
+          "lat": 19.88407,
+          "lon": 75.3548
+        },
+        {
+          "lat": 19.88614,
+          "lon": 75.35431
+        },
+        {
+          "lat": 19.89201,
+          "lon": 75.35418
+        },
+        {
+          "lat": 19.89197,
+          "lon": 75.3545
+        },
+        {
+          "lat": 19.89167,
+          "lon": 75.3568
+        },
+        {
+          "lat": 19.89284,
+          "lon": 75.35702
+        },
+        {
+          "lat": 19.89555,
+          "lon": 75.35628
+        },
+        {
+          "lat": 19.89586,
+          "lon": 75.35783
+        },
+        {
+          "lat": 19.89818,
+          "lon": 75.36235
+        },
+        {
+          "lat": 19.90507,
+          "lon": 75.35691
+        },
+        {
+          "lat": 19.90977,
+          "lon": 75.35334
+        },
+        {
+          "lat": 19.91479,
+          "lon": 75.3525
+        },
+        {
+          "lat": 19.91297,
+          "lon": 75.34919
+        },
+        {
+          "lat": 19.91456,
+          "lon": 75.35188
+        }
+      ],
+      "serviceType": "HEADWAY",
+      "firstBusMinutes": 375,
+      "lastBusMinutes": 1290,
+      "headwayMinutes": 20,
+      "terminalDeparturesMinutes": [],
+      "vehicleAccessibility": "UNKNOWN",
+      "scheduleTrust": "HEADWAY_ESTIMATE",
+      "source": "ASCDCL Smart City Bus Timetable (Dec 2026)",
+      "verifiedDate": "2026-12-15",
+      "notes": "Eastern orbital link connecting Harsul, Hudco, TV Center, CIDCO, and Prozone Mall."
+    }
+  ]
+}

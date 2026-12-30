@@ -1,0 +1,321 @@
+package com.logix.transit.ai
+
+import com.google.genai.Client
+import com.google.genai.types.GenerateContentConfig
+import com.google.genai.types.Schema
+import com.google.genai.types.Type
+import com.logix.transit.domain.AiExplanation
+import com.logix.transit.domain.AiParseResult
+import com.logix.transit.domain.Journey
+import com.logix.transit.domain.JourneyLeg
+import com.logix.transit.domain.JourneyRequest
+import com.logix.transit.domain.Place
+import com.logix.transit.domain.formatMinutesOfDay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+class GeminiTransitService(private val apiKeyProvider: () -> String) {
+
+    suspend fun parseQuery(
+        query: String,
+        baseRequest: JourneyRequest,
+        places: List<Place>
+    ): AiParseResult = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        val apiKey = apiKeyProvider().trim()
+        if (cleanQuery.isEmpty() || apiKey.isEmpty() || places.isEmpty()) {
+            return@withContext fallbackParse(cleanQuery)
+        }
+
+        val prompt = buildParsePrompt(cleanQuery, baseRequest, places)
+        val config = GenerateContentConfig.builder()
+            .responseMimeType("application/json")
+            .responseSchema(buildParseSchema())
+            .temperature(0.1f)
+            .build()
+
+        var client: Client? = null
+        try {
+            client = Client.builder().apiKey(apiKey).build()
+            for (model in MODEL_FALLBACK_CHAIN) {
+                try {
+                    val response = client.models.generateContent(model, prompt, config)
+                    val text = response.text()
+                    if (!text.isNullOrBlank()) {
+                        val validated = GeminiSchemaValidator.validateAndBuildRequest(
+                            rawJson = text,
+                            rawQuery = cleanQuery,
+                            baseRequest = baseRequest,
+                            places = places,
+                            modelUsed = model
+                        )
+                        if (validated.usedAi) {
+                            return@withContext validated
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Try next model in fallback chain
+                }
+            }
+            fallbackParse(cleanQuery)
+        } catch (_: Throwable) {
+            fallbackParse(cleanQuery)
+        } finally {
+            try {
+                client?.close()
+            } catch (_: Throwable) {
+                // Ignore close failures
+            }
+        }
+    }
+
+    suspend fun explainJourneys(
+        request: JourneyRequest,
+        journeys: List<Journey>
+    ): AiExplanation? = withContext(Dispatchers.IO) {
+        val apiKey = apiKeyProvider().trim()
+        if (apiKey.isEmpty() || journeys.isEmpty()) {
+            return@withContext null
+        }
+
+        val prompt = buildExplainPrompt(request, journeys)
+        val config = GenerateContentConfig.builder()
+            .responseMimeType("application/json")
+            .responseSchema(buildExplainSchema())
+            .temperature(0.1f)
+            .build()
+
+        var client: Client? = null
+        try {
+            client = Client.builder().apiKey(apiKey).build()
+            for (model in MODEL_FALLBACK_CHAIN) {
+                try {
+                    val response = client.models.generateContent(model, prompt, config)
+                    val text = response.text()
+                    if (!text.isNullOrBlank()) {
+                        val validated = GeminiSchemaValidator.validateExplanation(
+                            rawJson = text,
+                            candidateJourneys = journeys,
+                            modelUsed = model
+                        )
+                        if (validated != null) {
+                            return@withContext validated
+                        }
+                    }
+                } catch (_: Throwable) {
+                    // Try next model in fallback chain
+                }
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try {
+                client?.close()
+            } catch (_: Throwable) {
+                // Ignore close failures
+            }
+        }
+    }
+
+    private fun buildParseSchema(): Schema =
+        Schema.builder()
+            .type(Type.Known.OBJECT)
+            .properties(
+                mapOf(
+                    "originPlaceId" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Exact place id from the provided catalog for origin, or omit if unchanged or ambiguous.")
+                        .build(),
+                    "destinationPlaceId" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Exact place id from the provided catalog for destination, or omit if unchanged or ambiguous.")
+                        .build(),
+                    "originCandidateIds" to Schema.builder()
+                        .type(Type.Known.ARRAY)
+                        .items(Schema.builder().type(Type.Known.STRING).build())
+                        .description("Candidate place IDs from catalog when origin is ambiguous.")
+                        .build(),
+                    "destinationCandidateIds" to Schema.builder()
+                        .type(Type.Known.ARRAY)
+                        .items(Schema.builder().type(Type.Known.STRING).build())
+                        .description("Candidate place IDs from catalog when destination is ambiguous.")
+                        .build(),
+                    "timeMode" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("One of: DEPART_AT, ARRIVE_BY.")
+                        .build(),
+                    "timeMinutesOfDay" to Schema.builder()
+                        .type(Type.Known.INTEGER)
+                        .description("Minutes since midnight, integer 0..1439.")
+                        .build(),
+                    "maxFareInr" to Schema.builder()
+                        .type(Type.Known.INTEGER)
+                        .description("Maximum budget in INR, integer 5..5000.")
+                        .build(),
+                    "maxWalkMeters" to Schema.builder()
+                        .type(Type.Known.INTEGER)
+                        .description("Maximum total walking distance in meters, integer 100..5000.")
+                        .build(),
+                    "maxTransfers" to Schema.builder()
+                        .type(Type.Known.INTEGER)
+                        .description("Maximum transfers, integer 0..3.")
+                        .build(),
+                    "wheelchairRequired" to Schema.builder()
+                        .type(Type.Known.BOOLEAN)
+                        .description("True only if user explicitly requests step-free/wheelchair access.")
+                        .build(),
+                    "studentConcession" to Schema.builder()
+                        .type(Type.Known.BOOLEAN)
+                        .description("True if user mentions student pass/concession.")
+                        .build(),
+                    "objective" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("One of: FASTEST, CHEAPEST, LEAST_WALKING.")
+                        .build(),
+                    "allowedModes" to Schema.builder()
+                        .type(Type.Known.ARRAY)
+                        .items(Schema.builder().type(Type.Known.STRING).build())
+                        .description("Non-empty subset of: BUS, WALK, AUTO_RICKSHAW.")
+                        .build(),
+                    "language" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Detected language: EN or MR.")
+                        .build(),
+                    "needsClarification" to Schema.builder()
+                        .type(Type.Known.BOOLEAN)
+                        .description("True if user query is ambiguous and needs place selection.")
+                        .build(),
+                    "clarificationPromptEn" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Short English clarification question if needsClarification is true.")
+                        .build(),
+                    "clarificationPromptMr" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Short Marathi clarification question if needsClarification is true.")
+                        .build()
+                )
+            )
+            .required(listOf("needsClarification"))
+            .build()
+
+    private fun buildExplainSchema(): Schema =
+        Schema.builder()
+            .type(Type.Known.OBJECT)
+            .properties(
+                mapOf(
+                    "recommendedJourneyId" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Exact id of one of the provided candidate journeys.")
+                        .build(),
+                    "headlineEn" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Concise English recommendation headline under 160 chars.")
+                        .build(),
+                    "headlineMr" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Concise Marathi recommendation headline under 160 chars.")
+                        .build(),
+                    "tradeoffNoteEn" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Concise English tradeoff summary comparing verified options under 220 chars.")
+                        .build(),
+                    "tradeoffNoteMr" to Schema.builder()
+                        .type(Type.Known.STRING)
+                        .description("Concise Marathi tradeoff summary comparing verified options under 220 chars.")
+                        .build()
+                )
+            )
+            .required(
+                listOf(
+                    "recommendedJourneyId",
+                    "headlineEn",
+                    "headlineMr",
+                    "tradeoffNoteEn",
+                    "tradeoffNoteMr"
+                )
+            )
+            .build()
+
+    private fun buildParsePrompt(
+        query: String,
+        baseRequest: JourneyRequest,
+        places: List<Place>
+    ): String {
+        val catalog = places.joinToString("\n") { place ->
+            val aliasStr = if (place.aliases.isEmpty()) "" else " | aliases: ${place.aliases.joinToString(", ")}"
+            "- ${place.id} | ${place.nameEn} | ${place.nameMr}$aliasStr"
+        }
+        return """
+            You are a strict transit query parser for Chhatrapati Sambhajinagar (Aurangabad) city transit.
+            Parse the user's English or Marathi query into structured JSON matching the response schema.
+            Rules:
+            1. ONLY use exact place IDs from the catalog below. Never invent IDs.
+            2. If a place mention matches multiple catalog places ambiguously, omit originPlaceId/destinationPlaceId for that side, put matching catalog IDs in originCandidateIds/destinationCandidateIds, and set needsClarification=true.
+            3. Omit optional fields that the user did not mention so current defaults remain unchanged.
+            4. Valid ranges: timeMinutesOfDay 0..1439, maxFareInr 5..5000, maxWalkMeters 100..5000, maxTransfers 0..3.
+            5. Valid enums: timeMode in [DEPART_AT, ARRIVE_BY]; objective in [FASTEST, CHEAPEST, LEAST_WALKING]; allowedModes subset of [BUS, WALK, AUTO_RICKSHAW]; language in [EN, MR].
+
+            Current form context:
+            - originPlaceId: ${baseRequest.originPlaceId ?: "none"} (${baseRequest.originLabel})
+            - destinationPlaceId: ${baseRequest.destinationPlaceId ?: "none"} (${baseRequest.destinationLabel})
+            - timeMode: ${baseRequest.timeMode.name}, timeMinutesOfDay: ${baseRequest.timeMinutesOfDay} (${formatMinutesOfDay(baseRequest.timeMinutesOfDay)})
+            - language: ${baseRequest.language.name}
+
+            Verified place catalog:
+            $catalog
+
+            User query:
+            $query
+        """.trimIndent()
+    }
+
+    private fun buildExplainPrompt(request: JourneyRequest, journeys: List<Journey>): String {
+        val journeyLines = journeys.joinToString("\n") { j ->
+            val legSummary = j.legs.joinToString(" -> ") { leg ->
+                when (leg) {
+                    is JourneyLeg.WalkLeg -> "WALK ${leg.distanceMeters}m (${leg.durationMinutes}m)"
+                    is JourneyLeg.BusLeg -> "BUS ${leg.routeNumber} ${leg.boardStopNameEn} to ${leg.alightStopNameEn} (${leg.inVehicleMinutes}m, Rs ${leg.fareInr})"
+                    is JourneyLeg.AutoLeg -> "AUTO ${leg.distanceMeters}m (${leg.durationMinutes}m, Rs ${leg.estimatedFareMinInr}-${leg.estimatedFareMaxInr})"
+                }
+            }
+            val fareText = if (j.fareMinInr == j.fareMaxInr) "Rs ${j.fareMinInr}" else "Rs ${j.fareMinInr}-${j.fareMaxInr}"
+            "- id=${j.id} | badge=${j.badgeLabelEn} | depart=${formatMinutesOfDay(j.departMinutes)} | arrive=${formatMinutesOfDay(j.arriveMinutes)} | total=${j.totalDurationMinutes}m | walk=${j.totalWalkMeters}m | transfers=${j.transfers} | fare=$fareText | access=${j.accessibilityStatus.name} | legs=[$legSummary]"
+        }
+        return """
+            You are a transit assistant summarizing ONLY verified itinerary results from a deterministic routing engine.
+            Rules:
+            1. Choose recommendedJourneyId STRICTLY from the candidate IDs listed below.
+            2. Do NOT invent any bus routes, fares, times, or accessibility claims beyond the provided facts.
+            3. Provide concise, helpful bilingual output (English and Marathi).
+
+            User preferences:
+            - objective: ${request.objective.name}
+            - maxFareInr: ${request.maxFareInr ?: "none"}, maxWalkMeters: ${request.maxWalkMeters ?: "none"}
+            - wheelchairRequired: ${request.wheelchairRequired}, studentConcession: ${request.studentConcession}
+
+            Verified candidate journeys:
+            $journeyLines
+        """.trimIndent()
+    }
+
+    private fun fallbackParse(query: String): AiParseResult =
+        AiParseResult(
+            request = null,
+            rawTranscript = query,
+            usedAi = false,
+            fallbackMessageEn = FALLBACK_MESSAGE_EN,
+            fallbackMessageMr = FALLBACK_MESSAGE_MR
+        )
+
+    companion object {
+        val MODEL_FALLBACK_CHAIN: List<String> = listOf(
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite",
+            "gemini-3.6-flash",
+            "gemini-2.5-flash-lite"
+        )
+        const val FALLBACK_MESSAGE_EN = GeminiSchemaValidator.FALLBACK_MESSAGE_EN
+        const val FALLBACK_MESSAGE_MR = GeminiSchemaValidator.FALLBACK_MESSAGE_MR
+    }
+}

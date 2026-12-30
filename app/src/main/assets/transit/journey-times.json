@@ -1,0 +1,740 @@
+{
+  "segments": [
+    {
+      "fromStopId": "stop_railway_station",
+      "toStopId": "stop_mahavir_chowk",
+      "distanceMeters": 1984,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mahavir_chowk",
+      "toStopId": "stop_cbs",
+      "distanceMeters": 993,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cbs",
+      "toStopId": "stop_aurangpura",
+      "distanceMeters": 1648,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_aurangpura",
+      "toStopId": "stop_collector_office",
+      "distanceMeters": 2264,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_collector_office",
+      "toStopId": "stop_tv_center",
+      "distanceMeters": 2382,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_tv_center",
+      "toStopId": "stop_ambedkar_chowk",
+      "distanceMeters": 1338,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_ambedkar_chowk",
+      "toStopId": "stop_jaiswal_hall",
+      "distanceMeters": 1193,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_jaiswal_hall",
+      "toStopId": "stop_harsul_t_point",
+      "distanceMeters": 1478,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_harsul_t_point",
+      "toStopId": "stop_jaiswal_hall",
+      "distanceMeters": 1478,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_jaiswal_hall",
+      "toStopId": "stop_ambedkar_chowk",
+      "distanceMeters": 1193,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_ambedkar_chowk",
+      "toStopId": "stop_tv_center",
+      "distanceMeters": 1338,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_tv_center",
+      "toStopId": "stop_collector_office",
+      "distanceMeters": 2382,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_collector_office",
+      "toStopId": "stop_aurangpura",
+      "distanceMeters": 2264,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_aurangpura",
+      "toStopId": "stop_cbs",
+      "distanceMeters": 1648,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cbs",
+      "toStopId": "stop_mahavir_chowk",
+      "distanceMeters": 993,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mahavir_chowk",
+      "toStopId": "stop_railway_station",
+      "distanceMeters": 1984,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mahavir_chowk",
+      "toStopId": "stop_kranti_chowk",
+      "distanceMeters": 1630,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kranti_chowk",
+      "toStopId": "stop_seven_hill",
+      "distanceMeters": 3088,
+      "durationMinutes": 9,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_seven_hill",
+      "toStopId": "stop_high_court",
+      "distanceMeters": 952,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_high_court",
+      "toStopId": "stop_cidco",
+      "distanceMeters": 1003,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cidco",
+      "toStopId": "stop_prozone",
+      "distanceMeters": 691,
+      "durationMinutes": 2,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_prozone",
+      "toStopId": "stop_dhoot_hospital",
+      "distanceMeters": 2078,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_dhoot_hospital",
+      "toStopId": "stop_airport",
+      "distanceMeters": 1273,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_airport",
+      "toStopId": "stop_chikalthana",
+      "distanceMeters": 1676,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_chikalthana",
+      "toStopId": "stop_airport",
+      "distanceMeters": 1676,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_airport",
+      "toStopId": "stop_dhoot_hospital",
+      "distanceMeters": 1273,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_dhoot_hospital",
+      "toStopId": "stop_prozone",
+      "distanceMeters": 2078,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_prozone",
+      "toStopId": "stop_cidco",
+      "distanceMeters": 691,
+      "durationMinutes": 2,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cidco",
+      "toStopId": "stop_high_court",
+      "distanceMeters": 1003,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_high_court",
+      "toStopId": "stop_seven_hill",
+      "distanceMeters": 952,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_seven_hill",
+      "toStopId": "stop_kranti_chowk",
+      "distanceMeters": 3088,
+      "durationMinutes": 9,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kranti_chowk",
+      "toStopId": "stop_mahavir_chowk",
+      "distanceMeters": 1630,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_aurangpura",
+      "toStopId": "stop_kranti_chowk",
+      "distanceMeters": 1064,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kranti_chowk",
+      "toStopId": "stop_aurangpura",
+      "distanceMeters": 1064,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cbs",
+      "toStopId": "stop_kranti_chowk",
+      "distanceMeters": 1883,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cidco",
+      "toStopId": "stop_kamgar_chowk",
+      "distanceMeters": 846,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kamgar_chowk",
+      "toStopId": "stop_dhoot_hospital",
+      "distanceMeters": 2638,
+      "durationMinutes": 8,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_chikalthana",
+      "toStopId": "stop_shendra_midc",
+      "distanceMeters": 10970,
+      "durationMinutes": 33,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_shendra_midc",
+      "toStopId": "stop_karmad",
+      "distanceMeters": 6317,
+      "durationMinutes": 19,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_karmad",
+      "toStopId": "stop_shendra_midc",
+      "distanceMeters": 6317,
+      "durationMinutes": 19,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_shendra_midc",
+      "toStopId": "stop_chikalthana",
+      "distanceMeters": 10970,
+      "durationMinutes": 33,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_dhoot_hospital",
+      "toStopId": "stop_kamgar_chowk",
+      "distanceMeters": 2638,
+      "durationMinutes": 8,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kamgar_chowk",
+      "toStopId": "stop_cidco",
+      "distanceMeters": 846,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kranti_chowk",
+      "toStopId": "stop_cbs",
+      "distanceMeters": 1883,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mahavir_chowk",
+      "toStopId": "stop_nagar_naka",
+      "distanceMeters": 1949,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_nagar_naka",
+      "toStopId": "stop_pandharpur",
+      "distanceMeters": 6020,
+      "durationMinutes": 18,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_pandharpur",
+      "toStopId": "stop_bajaj_nagar",
+      "distanceMeters": 1630,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_bajaj_nagar",
+      "toStopId": "stop_more_chowk",
+      "distanceMeters": 1322,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_more_chowk",
+      "toStopId": "stop_waluj",
+      "distanceMeters": 1118,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_waluj",
+      "toStopId": "stop_ranjangaon",
+      "distanceMeters": 3423,
+      "durationMinutes": 10,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_ranjangaon",
+      "toStopId": "stop_waluj",
+      "distanceMeters": 3423,
+      "durationMinutes": 10,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_waluj",
+      "toStopId": "stop_more_chowk",
+      "distanceMeters": 1118,
+      "durationMinutes": 3,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_more_chowk",
+      "toStopId": "stop_bajaj_nagar",
+      "distanceMeters": 1322,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_bajaj_nagar",
+      "toStopId": "stop_pandharpur",
+      "distanceMeters": 1630,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_pandharpur",
+      "toStopId": "stop_nagar_naka",
+      "distanceMeters": 6020,
+      "durationMinutes": 18,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_nagar_naka",
+      "toStopId": "stop_mahavir_chowk",
+      "distanceMeters": 1949,
+      "durationMinutes": 6,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_cbs",
+      "toStopId": "stop_mill_corner",
+      "distanceMeters": 554,
+      "durationMinutes": 2,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mill_corner",
+      "toStopId": "stop_nagar_naka",
+      "distanceMeters": 2419,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_nagar_naka",
+      "toStopId": "stop_mitmita",
+      "distanceMeters": 5241,
+      "durationMinutes": 16,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mitmita",
+      "toStopId": "stop_daulatabad",
+      "distanceMeters": 8623,
+      "durationMinutes": 26,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_daulatabad",
+      "toStopId": "stop_mitmita",
+      "distanceMeters": 8623,
+      "durationMinutes": 26,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mitmita",
+      "toStopId": "stop_nagar_naka",
+      "distanceMeters": 5241,
+      "durationMinutes": 16,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_nagar_naka",
+      "toStopId": "stop_mill_corner",
+      "distanceMeters": 2419,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mill_corner",
+      "toStopId": "stop_cbs",
+      "distanceMeters": 554,
+      "durationMinutes": 2,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_mill_corner",
+      "toStopId": "stop_bamu",
+      "distanceMeters": 2543,
+      "durationMinutes": 8,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_bamu",
+      "toStopId": "stop_maqbara",
+      "distanceMeters": 1327,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_maqbara",
+      "toStopId": "stop_caves",
+      "distanceMeters": 2443,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_caves",
+      "toStopId": "stop_maqbara",
+      "distanceMeters": 2443,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_maqbara",
+      "toStopId": "stop_bamu",
+      "distanceMeters": 1327,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_bamu",
+      "toStopId": "stop_mill_corner",
+      "distanceMeters": 2543,
+      "durationMinutes": 8,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_railway_station",
+      "toStopId": "stop_govt_polytechnic",
+      "distanceMeters": 1761,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_govt_polytechnic",
+      "toStopId": "stop_darga",
+      "distanceMeters": 1380,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_darga",
+      "toStopId": "stop_sutgirni_chowk",
+      "distanceMeters": 1517,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_sutgirni_chowk",
+      "toStopId": "stop_shivaji_nagar",
+      "distanceMeters": 1352,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_shivaji_nagar",
+      "toStopId": "stop_kamgar_chowk",
+      "distanceMeters": 1774,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kamgar_chowk",
+      "toStopId": "stop_shivaji_nagar",
+      "distanceMeters": 1774,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_shivaji_nagar",
+      "toStopId": "stop_sutgirni_chowk",
+      "distanceMeters": 1352,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_sutgirni_chowk",
+      "toStopId": "stop_darga",
+      "distanceMeters": 1517,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_darga",
+      "toStopId": "stop_govt_polytechnic",
+      "distanceMeters": 1380,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_govt_polytechnic",
+      "toStopId": "stop_railway_station",
+      "distanceMeters": 1761,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kranti_chowk",
+      "toStopId": "stop_darga",
+      "distanceMeters": 2175,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_sutgirni_chowk",
+      "toStopId": "stop_deolai_chowk",
+      "distanceMeters": 1723,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_deolai_chowk",
+      "toStopId": "stop_shivaji_nagar",
+      "distanceMeters": 1396,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_shivaji_nagar",
+      "toStopId": "stop_high_court",
+      "distanceMeters": 1824,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_high_court",
+      "toStopId": "stop_shivaji_nagar",
+      "distanceMeters": 1824,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_shivaji_nagar",
+      "toStopId": "stop_deolai_chowk",
+      "distanceMeters": 1396,
+      "durationMinutes": 4,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_deolai_chowk",
+      "toStopId": "stop_sutgirni_chowk",
+      "distanceMeters": 1723,
+      "durationMinutes": 5,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_darga",
+      "toStopId": "stop_kranti_chowk",
+      "distanceMeters": 2175,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_govt_polytechnic",
+      "toStopId": "stop_kanchanwadi",
+      "distanceMeters": 4782,
+      "durationMinutes": 14,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_kanchanwadi",
+      "toStopId": "stop_govt_polytechnic",
+      "distanceMeters": 4782,
+      "durationMinutes": 14,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_tv_center",
+      "toStopId": "stop_seven_hill",
+      "distanceMeters": 2498,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    },
+    {
+      "fromStopId": "stop_seven_hill",
+      "toStopId": "stop_tv_center",
+      "distanceMeters": 2498,
+      "durationMinutes": 7,
+      "estimated": true,
+      "basis": "Road-detour Haversine (1.25x) at 20 km/h urban bus speed"
+    }
+  ]
+}
