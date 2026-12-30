@@ -23,12 +23,13 @@ object ExternalRideLauncher {
     }
 
     private fun openRide(context: Context, pkg: String, name: String, origin: Place?, destination: Place?,
-                         link: (Place, Place) -> Uri): Boolean {
+                         fresh: Boolean = false, link: (Place, Place) -> Uri): Boolean {
         if (origin == null || destination == null || origin.id == destination.id) {
             showFallbackToast(context, "Choose a pickup and a different destination.")
             return false
         }
         val intent = Intent(Intent.ACTION_VIEW, link(origin, destination)).setPackage(pkg)
+        if (fresh) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         if (isResolvable(context, intent) && launchIntent(context, intent)) return true
         showFallbackToast(context, "No compatible $name app installed.")
         return false
@@ -52,8 +53,9 @@ object ExternalRideLauncher {
         }
 
     // Rapido handles Android geo destinations. It chooses pickup and service in its own UI.
+    // It ignores a new destination while an older ride screen is open, so always start it fresh.
     fun openRapido(context: Context, origin: Place?, destination: Place?): Boolean =
-        openRide(context, RAPIDO_PACKAGE, "Rapido", origin, destination) { _, b ->
+        openRide(context, RAPIDO_PACKAGE, "Rapido", origin, destination, fresh = true) { _, b ->
             val coords = "${b.lat},${b.lon}"
             Uri.parse("geo:$coords?q=$coords(${Uri.encode(b.nameEn)})")
         }
