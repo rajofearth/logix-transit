@@ -15,6 +15,7 @@ import com.logix.transit.data.UserProfile
 import com.logix.transit.data.UserSessionStore
 import com.logix.transit.data.UserVehicleProfile
 import com.logix.transit.data.UserVehicleStore
+import com.logix.transit.domain.Journey
 import com.logix.transit.domain.AiExplanation
 import com.logix.transit.domain.AiParseResult
 import com.logix.transit.domain.AppLanguage
@@ -667,6 +668,14 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Request behind the current plan. Only a clock change keeps the rider's selected trip. */
+    private var plannedRequest: JourneyRequest? = null
+
+    private fun sameTrip(a: Journey, b: Journey): Boolean =
+        a.usesAutoEstimate == b.usesAutoEstimate &&
+            a.legs.filterIsInstance<JourneyLeg.BusLeg>().map { it.routeId } ==
+            b.legs.filterIsInstance<JourneyLeg.BusLeg>().map { it.routeId }
+
     fun startSelectedTrip() {
         val current = _state.value
         val journeys = current.planResult?.journeys.orEmpty()
@@ -836,6 +845,11 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
             (original.travelDate == CrowdContext.todayIso() && original.timeMinutesOfDay < nowMinutes())) liveTime = true
         val req = if (liveTime) original.copy(timeMode = TimeMode.DEPART_AT,
             timeMinutesOfDay = nowMinutes(), travelDate = CrowdContext.todayIso()) else original
+        val before = _state.value
+        val keep = before.planResult?.journeys?.firstOrNull { it.id == before.selectedJourneyId }?.takeIf {
+            plannedRequest?.copy(timeMinutesOfDay = req.timeMinutesOfDay) == req
+        }
+        plannedRequest = req
         _state.update { it.copy(request = req, planning = true, planResult = null, rideComparisons = emptyList()) }
         val (result, hotspots) = withContext(Dispatchers.Default) {
             pl.plan(req) to CrowdContext.hotspots(req, pl.dataset)
@@ -864,7 +878,8 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             emptyList()
         }
-        val sel = result.journeys.firstOrNull()?.id
+        // The clock replans every minute. Keep the rider's choice when the same trip is still offered.
+        val sel = (keep?.let { k -> result.journeys.firstOrNull { sameTrip(it, k) } } ?: result.journeys.firstOrNull())?.id
         _state.update {
             it.copy(
                 planResult = result,

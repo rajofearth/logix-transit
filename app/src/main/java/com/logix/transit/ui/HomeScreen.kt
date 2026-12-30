@@ -319,17 +319,18 @@ fun HomeScreen(vm: TransitViewModel) {
     val mapFractionAnim = remember { Animatable(defaultMapFractionFor(st.flowStep)) }
     var isSheetDragging by remember { mutableStateOf(false) }
 
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
     // Smoothly glide to each flow step's balanced detent on step transitions
     LaunchedEffect(st.flowStep) {
         isSheetDragging = false
         mapFractionAnim.animateTo(
-            targetValue = defaultMapFractionFor(st.flowStep),
+            targetValue = if (keyboardOpen) SHEET_EXPANDED_MAP_FRACTION else defaultMapFractionFor(st.flowStep),
             animationSpec = SheetSnapSpring
         )
     }
 
     // Raise the sheet while typing so place suggestions stay above the keyboard.
-    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     LaunchedEffect(keyboardOpen) {
         if (st.flowStep == HomeFlowStep.ACTIVE_TRIP) return@LaunchedEffect
         val target = if (keyboardOpen) SHEET_EXPANDED_MAP_FRACTION else defaultMapFractionFor(st.flowStep)
