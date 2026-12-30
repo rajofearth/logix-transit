@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Logix Transit</string>
+    <string name="ride_scan_description">Only when you tap Compare, Logix opens installed ride apps and reads visible fares, ride types, times and route labels on this device. It never books rides. Return to Logix to stop.</string>
 </resources>

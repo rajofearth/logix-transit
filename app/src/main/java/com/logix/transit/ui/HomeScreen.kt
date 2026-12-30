@@ -2454,8 +2454,7 @@ private fun OptionsStepSheet(
                 TransitMode.AUTO_RICKSHAW in req.allowedModes) {
                 item(key = "ride_apps") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(if (mr) "भाडे आणि वेळ संबंधित अॅपमध्ये तपासा" else "Check fares and times in each app",
-                            style = MaterialTheme.typography.titleSmall)
+                        RideQuotePanel(originPlace, destPlace, mr)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(TransitProvider.RAPIDO to "Rapido", TransitProvider.OLA_AUTO to "Ola",
                                 TransitProvider.UBER to "Uber").forEach { (provider, name) ->
