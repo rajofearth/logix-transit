@@ -213,6 +213,9 @@ class Strings(val lang: AppLanguage) {
     fun pickupIn(n: Int) = t("Pickup $n min", "पिकअप $n मि.")
     fun rideIn(n: Int) = t("Ride $n min", "प्रवास $n मि.")
     fun arriveAt(time: String) = t("Arrive $time", "आगमन $time")
+    fun showAllFares(n: Int) = t("Show all $n fares", "सर्व $n भाडी दाखवा")
+    val showFewer get() = t("Show fewer", "कमी दाखवा")
+    val plusAuto get() = t(" + auto", " + ऑटो")
     fun checkingProvider(name: String) = t("Checking $name…", "तपासत आहे · $name")
     fun busNumbers(numbers: List<String>) =
         if (mr) "बस ${numbers.joinToString(" → ")}" else "Bus ${numbers.joinToString(" → ")}"

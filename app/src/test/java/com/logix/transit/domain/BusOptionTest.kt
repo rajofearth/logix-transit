@@ -173,6 +173,8 @@ class BusOptionTest {
         assertEquals(listOf("23"), options.single().routeNumbers)
         assertEquals("walk", options.single().journeyId)
         assertFalse(options.single().accessByAuto)
+        assertFalse(options.single().includesAuto)
+        assertTrue(BusOptions.from(listOf(auto)).single().includesAuto)
         assertEquals(600, options.single().arriveMinutes)
     }
 

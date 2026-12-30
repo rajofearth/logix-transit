@@ -31,6 +31,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -323,6 +326,14 @@ fun HomeScreen(vm: TransitViewModel) {
             targetValue = defaultMapFractionFor(st.flowStep),
             animationSpec = SheetSnapSpring
         )
+    }
+
+    // Raise the sheet while typing so place suggestions stay above the keyboard.
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(keyboardOpen) {
+        if (st.flowStep == HomeFlowStep.ACTIVE_TRIP) return@LaunchedEffect
+        val target = if (keyboardOpen) SHEET_EXPANDED_MAP_FRACTION else defaultMapFractionFor(st.flowStep)
+        mapFractionAnim.animateTo(targetValue = target, animationSpec = SheetSnapSpring)
     }
 
     val journeys = st.planResult?.journeys ?: emptyList()
@@ -1215,7 +1226,8 @@ private fun SearchStepSheet(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -2172,7 +2184,7 @@ private fun OptionsStepSheet(
         count
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3185,7 +3197,11 @@ private fun ModernRideOptionRow(
         }
         val walkText = if (mr) "${journey.totalWalkMeters}मी चालणे" else "${journey.totalWalkMeters}m walk"
         val etaWindow = "${formatMinutesOfDay(journey.departMinutes)} – ${formatMinutesOfDay(journey.arriveMinutes)}"
-        val subtitle = "$etaWindow · $transferText · $walkText"
+        val subtitle = listOfNotNull(
+            etaWindow,
+            transferText.takeIf { hasBus },
+            walkText.takeIf { journey.totalWalkMeters > 0 }
+        ).joinToString(" · ")
         val fareText = if (journey.fareMinInr == journey.fareMaxInr) "₹${journey.fareMinInr}"
         else "₹${journey.fareMinInr}–${journey.fareMaxInr}"
         val durationText = s.minutes(journey.totalDurationMinutes)
@@ -3584,7 +3600,7 @@ private fun BusOptionCard(
     val depart = formatMinutesOfDay(option.departMinutes)
     val arrive = formatMinutesOfDay(option.arriveMinutes)
     val fare = busFareText(option)
-    val title = s.busNumbers(option.routeNumbers)
+    val title = s.busNumbers(option.routeNumbers) + if (option.includesAuto) s.plusAuto else ""
     val estimate = if (option.timesEstimated) s.estimatedShort else null
     val rowBg by animateColorAsState(
         targetValue = if (selected) SelectedRowTint else TransitColors.Card,

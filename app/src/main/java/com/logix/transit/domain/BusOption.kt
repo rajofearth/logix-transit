@@ -19,6 +19,8 @@ data class BusOption(
     val fareMinInr: Int,
     val fareMaxInr: Int,
     val transfers: Int,
+    /** An auto covers part of this trip, so the fare includes an auto estimate. */
+    val includesAuto: Boolean,
     /** True unless every bus time is verified. Show such times as estimates. */
     val timesEstimated: Boolean
 )
@@ -60,6 +62,7 @@ object BusOptions {
             fareMinInr = journey.fareMinInr,
             fareMaxInr = journey.fareMaxInr,
             transfers = journey.transfers,
+            includesAuto = journey.legs.any { it is JourneyLeg.AutoLeg },
             timesEstimated = buses.any { it.etaCertainty != CertaintyLevel.VERIFIED }
         )
     }

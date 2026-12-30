@@ -65,6 +65,7 @@ fun RideQuotePanel(
     val scan by RideScan.state.collectAsState()
     val connected by RideScan.connected.collectAsState()
     var disclosure by remember { mutableStateOf(false) }
+    var allFares by remember(scan.startedAt) { mutableStateOf(false) }
     val matches = scan.origin == origin && scan.destination == destination
     val expires = scan.startedAt + QUOTE_LIFETIME_MS
     val fresh by key(expires, matches) {
@@ -89,6 +90,10 @@ fun RideQuotePanel(
             "Rapido" -> ExternalRideLauncher.openRapido(context, origin, destination)
         }
     }
+    // Collapsed: the lowest fare within each app. Apps are never ranked against each other here.
+    fun shown(list: List<Pair<ScanResult, ScreenFare>>) =
+        if (allFares) list else list.groupBy { it.first.provider }.values.map { rows -> rows.minBy { it.second.priceInr } }
+    val hiddenFares = offers.size - shown(verified).size - shown(uncertain).size
     fun startScan() {
         if (connected) RideScan.start(origin, destination) else disclosure = true
     }
@@ -128,24 +133,13 @@ fun RideQuotePanel(
                 Spacer(Modifier.width(8.dp))
                 Text(s.compareRides, fontWeight = FontWeight.SemiBold)
             }
-            QuoteCard {
-                apps.entries.forEachIndexed { index, (name, provider) ->
-                    if (index > 0) QuoteDivider()
-                    QuoteLine(
-                        name = name,
-                        app = provider,
-                        fare = null,
-                        s = s,
-                        highlight = false,
-                        unavailable = false,
-                        openHint = true
-                    ) { open(name) }
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                apps.keys.forEach { name -> OpenAppChip(name, s, Modifier.weight(1f)) { open(name) } }
             }
         } else {
             if (verified.isNotEmpty()) {
                 QuoteCard {
-                    verified.forEachIndexed { index, (result, fare) ->
+                    shown(verified).forEachIndexed { index, (result, fare) ->
                         if (index > 0) QuoteDivider()
                         QuoteLine(
                             name = result.provider,
@@ -165,7 +159,7 @@ fun RideQuotePanel(
                     color = TransitColors.WarnInk
                 )
                 QuoteCard {
-                    uncertain.forEachIndexed { index, (result, fare) ->
+                    shown(uncertain).forEachIndexed { index, (result, fare) ->
                         if (index > 0) QuoteDivider()
                         QuoteLine(
                             name = result.provider,
@@ -194,13 +188,19 @@ fun RideQuotePanel(
                     }
                 }
             }
-            TextButton(
-                onClick = { startScan() },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .heightIn(min = 44.dp)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(s.refreshFares)
+                TextButton(onClick = { startScan() }, modifier = Modifier.heightIn(min = 44.dp)) {
+                    Text(s.refreshFares)
+                }
+                if (allFares || hiddenFares > 0) {
+                    TextButton(onClick = { allFares = !allFares }, modifier = Modifier.heightIn(min = 44.dp)) {
+                        Text(if (allFares) s.showFewer else s.showAllFares(offers.size))
+                    }
+                }
             }
         }
     }
@@ -246,6 +246,27 @@ private fun ScreenFare.fitsGroup(riders: Int): Boolean {
 }
 
 @Composable
+private fun OpenAppChip(name: String, s: Strings, modifier: Modifier, open: () -> Unit) {
+    Surface(
+        onClick = open,
+        shape = RoundedCornerShape(12.dp),
+        color = TransitColors.Card,
+        border = BorderStroke(1.dp, TransitColors.Border),
+        modifier = modifier.heightIn(min = 44.dp).semantics { contentDescription = "${s.openRideApp} $name" }
+    ) {
+        Row(
+            Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(name, style = MaterialTheme.typography.labelLarge, color = TransitColors.Obsidian, maxLines = 1)
+            Spacer(Modifier.width(5.dp))
+            Icon(TransitIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp), tint = TransitColors.Subtle)
+        }
+    }
+}
+
+@Composable
 private fun QuoteCard(content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -274,7 +295,6 @@ private fun QuoteLine(
     s: Strings,
     highlight: Boolean,
     unavailable: Boolean,
-    openHint: Boolean = false,
     open: () -> Unit
 ) {
     val vehicle = fare?.vehicle.orEmpty()
@@ -288,14 +308,12 @@ private fun QuoteLine(
             fare.pickupMinutes?.let { s.pickupIn(it) },
             fare.tripMinutes?.let { s.rideIn(it) },
             fare.arrival?.let { s.arriveAt(it) }
-        ).joinToString(" · ").ifBlank { name }
+        ).joinToString(" · ")
         unavailable -> s.fareUnavailable
-        openHint -> s.openRideApp
-        else -> s.fareUnavailable
+        else -> ""
     }
     val price = when {
         fare != null -> "₹${fare.priceInr.toPlainString()}"
-        unavailable -> s.fareUnavailable
         else -> s.openRideApp
     }
     Row(
@@ -305,7 +323,7 @@ private fun QuoteLine(
             .clickable(role = Role.Button, onClick = open)
             .heightIn(min = 52.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$title. $price. $meta."
+                contentDescription = listOf(title, price, meta).filter { it.isNotBlank() }.joinToString(". ")
             }
             .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -322,7 +340,7 @@ private fun QuoteLine(
                 color = TransitColors.Obsidian,
                 maxLines = 1
             )
-            Text(
+            if (meta.isNotBlank()) Text(
                 meta,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
                 color = TransitColors.Muted,
