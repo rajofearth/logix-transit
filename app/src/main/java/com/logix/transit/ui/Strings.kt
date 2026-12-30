@@ -105,6 +105,55 @@ class Strings(val lang: AppLanguage) {
     val hideKey get() = t("Hide key", "की लपवा")
     val close get() = t("Close", "बंद करा")
 
+    // Login screen
+    val loginWelcome get() = t("Welcome to Logix", "लॉजिक्स मध्ये स्वागत")
+    val loginSubtitle get() = t("Simple buses, autos & walks in Chhatrapati Sambhajinagar", "छत्रपती संभाजीनगरसाठी सोपा बस, ऑटो आणि पायी प्रवास")
+    val loginNameLabel get() = t("Your name", "तुमचे नाव")
+    val loginPhoneLabel get() = t("Mobile number (optional)", "मोबाईल नंबर (ऐच्छिक)")
+    val loginContinue get() = t("Continue", "पुढे चला")
+    val loginQuickGuest get() = t("Quick Demo Login", "झटपट डेमो लॉगिन")
+    val loginDemoNote get() = t("Demo login · Saved only on this phone", "डेमो लॉगिन · फक्त या फोनवर जतन")
+
+    // Map Home & Voice-first workflow
+    val whereToBig get() = t("Where do you want to go?", "कुठे जायचे आहे?")
+    val speakHint get() = t("Tap mic & say \"My location to Prozone Mall\"", "माइक दाबा आणि बोला \"प्रोझोन मॉलला जायचे\"")
+    val tapToSpeak get() = t("Speak", "बोला")
+    val myLocationLabel get() = t("My Location", "माझे ठिकाण")
+    val pickupLabel get() = t("Pickup", "सुरुवात")
+    val dropLabel get() = t("Drop", "गंतव्य")
+    val quickDestinations get() = t("Popular places", "लोकप्रिय ठिकाणे")
+    val chooseYourRide get() = t("Choose how to go", "प्रवास पर्याय निवडा")
+    val comfortable get() = t("Comfortable", "आरामदायी")
+    val allOptions get() = t("All options", "सर्व पर्याय")
+    val moreFilters get() = t("More", "अधिक")
+    val startTrip get() = t("Start Trip", "प्रवास सुरू करा")
+    val changePlace get() = t("Change", "बदला")
+    val bookOnOla get() = t("Book on Ola", "ओला बुक करा")
+    val bookOnUber get() = t("Book on Uber", "उबर बुक करा")
+    val bookOnRapido get() = t("Book on Rapido", "रॅपिडो बुक करा")
+    val openInMaps get() = t("Google Maps", "गुगल मॅप्स")
+    val externalRideTitle get() = t("Direct Cab / Auto Booking", "थेट कॅब / ऑटो बुकिंग")
+    val externalRideSubtitle get() = t("Opens Ola or Uber with your pickup & drop filled in", "तुमच्या ठिकाणासह ओला किंवा उबर अॅप उघडेल")
+    val endTrip get() = t("End Trip", "प्रवास संपवा")
+    val activeTripBanner get() = t("Trip started · Follow steps below", "प्रवास सुरू · खालील टप्पे पाळा")
+    val stepByStepGuide get() = t("Step-by-step guide", "टप्प्याटप्प्याने मार्गदर्शन")
+    val flightOption get() = t("Flight (IXU)", "विमान (IXU)")
+    val flightsFromIxu get() = t("Flights from Sambhajinagar (IXU)", "संभाजीनगर (IXU) येथून विमाने")
+    val flightsSubtitle get() = t("Airport transfer + live flight search from Chhatrapati Sambhajinagar (IXU)", "विमानतळ प्रवास + छत्रपती संभाजीनगर (IXU) थेट विमान शोध")
+    val openFlights get() = t("Search Flights", "विमान शोधा")
+    val airportTransferLabel get() = t("Get to IXU Airport", "IXU विमानतळावर जा")
+
+    // Profile screen
+    val profileTitle get() = t("Profile", "प्रोफाइल")
+    val savedPlaces get() = t("Quick places", "जतन केलेली ठिकाणे")
+    val preferences get() = t("Trip settings", "प्रवास सेटिंग्ज")
+    val autoReadAloud get() = t("Speak steps automatically", "टप्पे आपोआप वाचून दाखवा")
+    val autoReadAloudDesc get() = t("Reads directions aloud when you tap Start", "सुरू केल्यावर लगेच आवाजात मार्गदर्शन देते")
+    val defaultPickup get() = t("Default My Location", "नेहमीचे सुरुवातीचे ठिकाण")
+    val callHelpline get() = t("Call Smart City Bus Helpline", "स्मार्ट सिटी बस हेल्पलाइन कॉल करा")
+    val logout get() = t("Log out", "लॉग आउट")
+    val demoCommuter get() = t("City Commuter", "शहर प्रवासी")
+
     val hubs: List<Pair<String, String>> get() = listOf(
         "Railway Station" to t("Railway Station", "रेल्वे स्टेशन"),
         "CBS" to t("CBS", "सीबीएस"),

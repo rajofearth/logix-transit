@@ -9,6 +9,7 @@ class LocalQueryParser(val places: List<Place>) {
 
     private class Name(val norm: String, val place: Place)
     private class Span(val start: Int, val end: Int, val places: MutableList<Place>)
+    private class TextSpan(val start: Int, val end: Int)
 
     private val names: List<Name> = places
         .flatMap { p -> (listOf(p.nameEn, p.nameMr) + p.aliases).map { normalize(it).trim() }.filter { it.length >= 2 }.distinct().map { Name(it, p) } }
@@ -76,21 +77,37 @@ class LocalQueryParser(val places: List<Place>) {
 
         // ---- places
         val spans = findSpans(text)
-        val sepPos = SEPARATORS.mapNotNull { s -> text.indexOf(s).takeIf { it >= 0 } }.minOrNull()
+        val selfSpans = findSelfLocationSpans(text, spans)
+        val seps = findSeparators(text)
+        val sep = seps.lastOrNull { s ->
+            val hasOriginBefore = spans.any { it.end <= s.start } || selfSpans.any { it.end <= s.start }
+            val hasDestAfter = spans.any { it.start >= s.end }
+            hasOriginBefore && hasDestAfter
+        } ?: seps.lastOrNull { s ->
+            spans.any { it.start >= s.end }
+        } ?: seps.firstOrNull()
         val hasFrom = text.contains(" from ") || text.contains(" पासून ")
         var originSpan: Span? = null
         var destSpan: Span? = null
-        if (sepPos != null) {
-            originSpan = spans.lastOrNull { it.end <= sepPos + 1 }
-            destSpan = spans.firstOrNull { it.start >= sepPos }
-            if (originSpan == null && destSpan == null && spans.isNotEmpty()) destSpan = spans.first()
+        var originIsMyLocation = false
+        if (sep != null) {
+            val originPlace = spans.lastOrNull { it.end <= sep.start }
+            val originSelf = selfSpans.lastOrNull { it.end <= sep.start }
+            originIsMyLocation = originSelf != null && (originPlace == null || originSelf.end > originPlace.end)
+            if (!originIsMyLocation) originSpan = originPlace
+            destSpan = spans.firstOrNull { it.start >= sep.end }
+            if (!originIsMyLocation && originSpan == null && destSpan == null && spans.isNotEmpty()) {
+                destSpan = spans.first()
+            }
         } else when {
             spans.size >= 2 -> { originSpan = spans[0]; destSpan = spans[1] }
+            spans.size == 1 && selfSpans.isNotEmpty() -> { originIsMyLocation = true; destSpan = spans[0] }
             spans.size == 1 && hasFrom -> originSpan = spans[0]
             spans.size == 1 -> destSpan = spans[0]
+            selfSpans.isNotEmpty() -> originIsMyLocation = true
         }
 
-        val originCands = originSpan?.places?.distinctBy { it.id } ?: emptyList()
+        val originCands = if (originIsMyLocation) emptyList() else originSpan?.places?.distinctBy { it.id } ?: emptyList()
         val destCands = destSpan?.places?.distinctBy { it.id } ?: emptyList()
         if (originCands.size == 1) {
             val p = originCands[0]
@@ -160,6 +177,41 @@ class LocalQueryParser(val places: List<Place>) {
         return spans.sortedBy { it.start }
     }
 
+    private fun findSelfLocationSpans(text: String, placeSpans: List<Span>): List<TextSpan> {
+        val result = ArrayList<TextSpan>()
+        for (phrase in MY_LOCATION_PHRASES) {
+            val needle = " $phrase "
+            var from = 0
+            while (true) {
+                val idx = text.indexOf(needle, from)
+                if (idx < 0) break
+                val start = idx + 1
+                val end = start + phrase.length
+                val overlapsPlace = placeSpans.any { start < it.end && it.start < end }
+                val overlapsSelf = result.any { start < it.end && it.start < end }
+                if (!overlapsPlace && !overlapsSelf) {
+                    result += TextSpan(start, end)
+                }
+                from = idx + 1
+            }
+        }
+        return result.sortedBy { it.start }
+    }
+
+    private fun findSeparators(text: String): List<TextSpan> {
+        val result = ArrayList<TextSpan>()
+        for (s in SEPARATORS) {
+            var from = 0
+            while (true) {
+                val idx = text.indexOf(s, from)
+                if (idx < 0) break
+                result += TextSpan(idx, idx + s.length)
+                from = idx + 1
+            }
+        }
+        return result.sortedBy { it.start }
+    }
+
     private fun has(text: String, words: List<String>) = words.any { text.contains(it) }
 
     private fun blank(text: String, range: IntRange): String =
@@ -180,7 +232,10 @@ class LocalQueryParser(val places: List<Place>) {
     companion object {
         private val WHEELCHAIR = listOf(" wheelchair", " wheel chair", " step free", " stepfree", " व्हीलचेअर", " divyang", " दिव्यांग", " ramp ")
         private val STUDENT = listOf(" student", " vidyarthi", " विद्यार्थी", " college pass")
-        private val LEAST_WALK = listOf(" less walk", " least walk", " minimum walk", " min walk", " no walk", " kam chal", " kam paidal", " कमी चाल")
+        private val LEAST_WALK = listOf(
+            " less walk", " least walk", " minimum walk", " min walk", " no walk", " kam chal", " kam paidal", " कमी चाल",
+            " comfortable", " comfort", " comfy", " easy", " aaram", " आरामदायी", " आराम"
+        )
         private val CHEAP = listOf(" cheap", " budget", " sasta", " sasti", " saste", " सस्ता", " स्वस्त", " low cost", " kam paise")
         private val FAST = listOf(" fast", " quick", " jaldi", " जलद", " लवकर", " shortest", " urgent")
         private val WALK_ONLY = listOf(" walk only ", " only walk ", " on foot ", " paidal ")
@@ -191,6 +246,19 @@ class LocalQueryParser(val places: List<Place>) {
         private val WALK_WORDS = listOf(" walk", " chal", " चाल", " paidal", " पायी")
 
         private val SEPARATORS = listOf(" to ", " se ", " ते ", " te ", " पासून ", " pasun ", " till ", " towards ")
+        private val MY_LOCATION_PHRASES = listOf(
+            "my current location",
+            "माझ्या ठिकाणापासून",
+            "माझ्या ठिकाणाहून",
+            "current location",
+            "सध्याचे ठिकाण",
+            "माझे ठिकाण",
+            "my location",
+            "from here",
+            "येथून",
+            "इथून",
+            "here"
+        ).sortedByDescending { it.length }
 
         private const val U = "(?:₹|rs|inr|rupees|rupee|rupaye|rupay|रु\\S*)"
         private val WALK_M_RE = Regex("""(\d+(?:\.\d+)?)\s*(?:m|mtr|mtrs|meter|meters|metre|metres|मीटर|मी)(?![a-z\u0900-\u097F])""")

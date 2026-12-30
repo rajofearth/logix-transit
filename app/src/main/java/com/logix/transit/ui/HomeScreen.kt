@@ -1,18 +1,29 @@
 package com.logix.transit.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,13 +52,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -56,6 +68,8 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -79,34 +93,29 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.logix.transit.domain.AccessibilityStatus
 import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.CertaintyLevel
+import com.logix.transit.domain.CrowdContext
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
+import com.logix.transit.domain.JourneyRequest
 import com.logix.transit.domain.NoJourneyReason
 import com.logix.transit.domain.Place
 import com.logix.transit.domain.RouteObjective
@@ -116,53 +125,132 @@ import com.logix.transit.domain.formatMinutesOfDay
 import com.logix.transit.map.TransitMapView
 import com.logix.transit.ui.theme.TransitColors
 
-// Local lightweight Swiss vector glyphs (no material-icons-extended, zero deprecations)
-private val ArrowForwardGlyph: ImageVector by lazy {
-    ImageVector.Builder("ArrowForwardGlyph", 24.dp, 24.dp, 24f, 24f).apply {
-        addPath(
-            addPathNodes("M12,4l-1.41,1.41L16.17,11H4v2h12.17l-5.58,5.59L12,20l8,-8z"),
-            fill = SolidColor(Color.Black)
-        )
-    }.build()
-}
+private val SoftSurface = Color(0xFFF8FAFC)
+private val PillTrackBg = Color(0xFFF1F5F9)
+private val DividerSubtle = Color(0xFFF1F5F9)
+private val HandleColor = Color(0xFFCBD5E1)
+private val SelectedRowTint = Color(0xFFF0FDFA)
+private val OfflineDotColor = Color(0xFF94A3B8)
+private val RapidoChipYellow = Color(0xFFFACC15)
+private val OlaChipAccent = Color(0xFFA3E635)
 
-private val SlidersGlyph: ImageVector by lazy {
-    ImageVector.Builder("SlidersGlyph", 24.dp, 24.dp, 24f, 24f).apply {
-        addPath(
-            addPathNodes("M3,17v2h6v-2H3zM3,5v2h10V5H3zM13,21v-2h8v-2h-8v-2h-2v6h2zM7,9v2H3v2h4v2h2V9H7zM21,13v-2H11v2h10zM15,9h2V7h4V5h-4V3h-2v6z"),
-            fill = SolidColor(Color.Black)
-        )
-    }.build()
-}
-
-private val ClockGlyph: ImageVector by lazy {
-    ImageVector.Builder("ClockGlyph", 24.dp, 24.dp, 24f, 24f).apply {
-        addPath(
-            addPathNodes("M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8 8,3.58 8,8 -3.58,8 -8,8zM12.5,7H11v6l5.25,3.15 0.75,-1.23 -4.5,-2.67z"),
-            fill = SolidColor(Color.Black)
-        )
-    }.build()
-}
-
-private val HairlineColor = Color(0xFFE4E9EF)
-private val SelectedCardTint = Color(0xFFF0FAF8)
-private val HandleColor = Color(0xFFCBD2D9)
-private val OfflineDotColor = Color(0xFF98A2B3)
 private val BudgetOptions: List<Int?> = listOf(null, 10, 15, 25, 50)
 private val MaxWalkOptions: List<Int?> = listOf(null, 400, 800)
 private val PresetTimeMinutes: List<Int> = listOf(510, 540, 660, 840, 1080, 1350, 1410)
 
+private data class PopularDestination(
+    val query: String,
+    val titleEn: String,
+    val titleMr: String,
+    val subtitleEn: String,
+    val subtitleMr: String,
+    val icon: ImageVector,
+    val iconTint: Color = TransitColors.Obsidian,
+    val circleBg: Color = PillTrackBg,
+    val highlightFlights: Boolean = false
+)
+
+private val PopularDestinations: List<PopularDestination> = listOf(
+    PopularDestination(
+        query = "Prozone Mall",
+        titleEn = "Prozone Mall",
+        titleMr = "प्रोझोन मॉल",
+        subtitleEn = "Chikalthana · Shopping & Cinema",
+        subtitleMr = "चिकलठाणा · मॉल आणि सिनेमा",
+        icon = TransitIcons.Star,
+        iconTint = TransitColors.Teal,
+        circleBg = TransitColors.TealTint
+    ),
+    PopularDestination(
+        query = "Airport",
+        titleEn = "Airport (IXU)",
+        titleMr = "विमानतळ (IXU)",
+        subtitleEn = "Chhatrapati Sambhajinagar · Flights",
+        subtitleMr = "छत्रपती संभाजीनगर · विमाने",
+        icon = TransitIcons.Flight,
+        iconTint = TransitColors.TealDark,
+        circleBg = TransitColors.OlaLimeSoft,
+        highlightFlights = true
+    ),
+    PopularDestination(
+        query = "CIDCO",
+        titleEn = "CIDCO",
+        titleMr = "सिडको",
+        subtitleEn = "CIDCO Bus Stand & Town Center",
+        subtitleMr = "सिडको बस स्थानक आणि टाउन सेंटर",
+        icon = TransitIcons.Bus
+    ),
+    PopularDestination(
+        query = "Railway Station",
+        titleEn = "Railway Station",
+        titleMr = "रेल्वे स्टेशन",
+        subtitleEn = "Station Road · Main Rail Hub",
+        subtitleMr = "स्टेशन रोड · मुख्य रेल्वे केंद्र",
+        icon = TransitIcons.Navigation
+    ),
+    PopularDestination(
+        query = "Ghati Hospital",
+        titleEn = "Ghati Hospital",
+        titleMr = "घाटी रुग्णालय",
+        subtitleEn = "Panchakki Road · Govt Medical",
+        subtitleMr = "पाणचक्की रोड · शासकीय रुग्णालय",
+        icon = TransitIcons.Shield,
+        iconTint = TransitColors.Dest,
+        circleBg = TransitColors.AlertBg
+    ),
+    PopularDestination(
+        query = "CBS",
+        titleEn = "CBS",
+        titleMr = "सीबीएस",
+        subtitleEn = "Central Bus Stand · Mill Corner",
+        subtitleMr = "मध्यवर्ती बस स्थानक · मिल कॉर्नर",
+        icon = TransitIcons.Bus
+    ),
+    PopularDestination(
+        query = "Dr. BAMU",
+        titleEn = "Dr. BAMU",
+        titleMr = "डॉ. बामू",
+        subtitleEn = "University Campus · Jaisingpura",
+        subtitleMr = "विद्यापीठ परिसर · जयसिंगपुरा",
+        icon = TransitIcons.Work
+    ),
+    PopularDestination(
+        query = "Waluj",
+        titleEn = "Waluj",
+        titleMr = "वाळूज",
+        subtitleEn = "Waluj MIDC Industrial Area",
+        subtitleMr = "वाळूज एमआयडीसी औद्योगिक क्षेत्र",
+        icon = TransitIcons.Home
+    )
+)
+
+private data class RideOptionUi(
+    val icon: ImageVector,
+    val circleBg: Color,
+    val iconTint: Color,
+    val title: String,
+    val etaWindow: String,
+    val subtitle: String,
+    val fareText: String,
+    val durationText: String,
+    val accessNote: String?
+)
+
 @Composable
 fun HomeScreen(vm: TransitViewModel) {
     val st by vm.state.collectAsState()
+    val context = LocalContext.current
     val lang = st.request.language
+    val mr = lang == AppLanguage.MR
     val s = remember(lang) { Strings(lang) }
-    var mapExpanded by remember { mutableStateOf(true) }
     var showKeyDialog by remember { mutableStateOf(false) }
+
+    // Per-step map height toggle; cleanly resets on step change
+    var mapToggled by remember(st.flowStep) { mutableStateOf(false) }
 
     val journeys = st.planResult?.journeys ?: emptyList()
     val selected = remember(journeys, st.selectedJourneyId) {
-        journeys.firstOrNull { it.id == st.selectedJourneyId }
+        journeys.firstOrNull { it.id == st.selectedJourneyId } ?: journeys.firstOrNull()
     }
     val detail = remember(journeys, st.detailJourneyId) {
         journeys.firstOrNull { it.id == st.detailJourneyId }
@@ -172,192 +260,330 @@ fun HomeScreen(vm: TransitViewModel) {
             .distinctBy { it.evidence.id }
     }
 
-    BackHandler(enabled = detail != null) { vm.closeDetail() }
+    BackHandler(enabled = st.flowStep == HomeFlowStep.ACTIVE_TRIP) {
+        vm.endTrip()
+    }
+    BackHandler(enabled = st.flowStep == HomeFlowStep.OPTIONS) {
+        vm.backToSearch()
+    }
 
-    Column(
-        Modifier
+    BoxWithConstraints(
+        modifier = Modifier
             .fillMaxSize()
-            .background(TransitColors.Card)
-            .statusBarsPadding()
+            .background(Color.White)
     ) {
-        TopBar(
-            s = s,
-            lang = lang,
-            hasKey = st.hasApiKey,
-            onLang = vm::setLanguage,
-            onKey = { showKeyDialog = true }
+        val targetFraction = when (st.flowStep) {
+            HomeFlowStep.SEARCH -> if (mapToggled) 0.26f else 0.50f
+            HomeFlowStep.OPTIONS -> if (mapToggled) 0.56f else 0.34f
+            HomeFlowStep.ACTIVE_TRIP -> if (mapToggled) 0.52f else 0.28f
+        }
+        val targetMapHeight = maxHeight * targetFraction
+        val mapHeight by animateDpAsState(
+            targetValue = targetMapHeight,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "mapHeight"
         )
+        val sheetOverlap = 28.dp
+        val isMapLargerThanDefault = when (st.flowStep) {
+            HomeFlowStep.SEARCH -> !mapToggled
+            HomeFlowStep.OPTIONS -> mapToggled
+            HomeFlowStep.ACTIVE_TRIP -> mapToggled
+        }
+        val mapJourneys = remember(st.flowStep, journeys) {
+            if (st.flowStep == HomeFlowStep.SEARCH) emptyList() else journeys
+        }
+        val mapSelected = remember(st.flowStep, selected) {
+            if (st.flowStep == HomeFlowStep.SEARCH) null else selected
+        }
+        val onOpenKey = remember { { showKeyDialog = true } }
+        val onMyLocation = remember(vm) {
+            {
+                vm.setMyLocationAsOrigin()
+                vm.recenter()
+            }
+        }
+        val onToggleExpand = remember(st.flowStep) { { mapToggled = !mapToggled } }
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val targetMapHeight = if (mapExpanded && detail == null) maxHeight * 0.35f else maxHeight * 0.22f
-            val mapHeight by animateDpAsState(
-                targetValue = targetMapHeight,
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                label = "mapHeight"
+        // 1. Full-Bleed Map Canvas with Minimal Floating HUD
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(mapHeight + sheetOverlap)
+        ) {
+            TransitMapView(
+                modifier = Modifier.fillMaxSize(),
+                journeys = mapJourneys,
+                selectedJourney = mapSelected,
+                is3dEnabled = st.is3dEnabled,
+                recenterTrigger = st.recenterTick,
+                mapPickMode = st.pickTarget != PickTarget.NONE,
+                onMapTap = vm::onMapPicked,
+                crowdHotspots = crowdHotspots
             )
-            val sheetOverlap = 16.dp
 
-            Box(Modifier.fillMaxSize()) {
-                // Map canvas behind the rounded sheet top edge
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(mapHeight + sheetOverlap)
+            // Ultra-Clean Top HUD: Profile circle left, compact Language + Key pill right
+            MinimalMapHudBar(
+                userName = st.userProfile.name,
+                isLoggedIn = st.userProfile.isLoggedIn,
+                s = s,
+                lang = lang,
+                hasKey = st.hasApiKey,
+                onProfileClick = vm::openProfile,
+                onLang = vm::setLanguage,
+                onKey = onOpenKey,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+
+            // Active map-pick prompt
+            if (st.pickTarget != PickTarget.NONE) {
+                Surface(
+                    color = TransitColors.Obsidian,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 64.dp, start = 16.dp, end = 16.dp)
                 ) {
-                    TransitMapView(
-                        modifier = Modifier.fillMaxSize(),
-                        journeys = journeys,
-                        selectedJourney = selected,
-                        is3dEnabled = st.is3dEnabled,
-                        recenterTrigger = st.recenterTick,
-                        mapPickMode = st.pickTarget != PickTarget.NONE,
-                        onMapTap = vm::onMapPicked,
-                        crowdHotspots = crowdHotspots
-                    )
-
-                    // Floating right-edge map buttons (44dp visual inside 48dp touch target)
-                    Column(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 8.dp, end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        MapButton(
-                            onClick = vm::toggle3d,
-                            desc = s.toggle3dDesc,
-                            selected = st.is3dEnabled
-                        ) {
-                            Text(
-                                text = if (st.is3dEnabled) s.map2d else s.map3d,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (st.is3dEnabled) Color.White else TransitColors.Ink
-                            )
-                        }
-                        MapButton(onClick = vm::recenter, desc = s.recenter) {
-                            Icon(
-                                TransitIcons.MyLocation,
-                                contentDescription = null,
-                                tint = TransitColors.Ink,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        MapButton(
-                            onClick = { mapExpanded = !mapExpanded },
-                            desc = if (mapExpanded) s.collapseMap else s.expandMap
-                        ) {
-                            Icon(
-                                if (mapExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = TransitColors.Ink,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    // Active map-pick prompt
-                    if (st.pickTarget != PickTarget.NONE) {
-                        Surface(
-                            color = TransitColors.Teal,
-                            shape = RoundedCornerShape(10.dp),
-                            shadowElevation = 3.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = s.tapMapToPick,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
-                    }
-
-                    // Compact OSM / OpenFreeMap attribution badge above sheet curve
-                    Surface(
-                        color = Color.White.copy(alpha = 0.88f),
-                        shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(0.5.dp, TransitColors.Border),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 10.dp, bottom = sheetOverlap + 6.dp)
-                    ) {
-                        Text(
-                            text = s.attribution,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = TransitColors.Muted,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        Icon(
+                            Icons.Default.Place,
+                            contentDescription = null,
+                            tint = TransitColors.OlaLime,
+                            modifier = Modifier.size(16.dp)
                         )
+                        Text(
+                            text = s.tapMapToPick,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        IconButton(
+                            onClick = { vm.setPickTarget(PickTarget.NONE) },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = s.cancel,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
+            }
 
-                // Sleek floating bottom sheet surface
-                Surface(
+            // Sleek floating right-edge map buttons (layout anchored to target height, zero mid-flight jump)
+            val useHorizontalControls = targetMapHeight < 248.dp
+            if (useHorizontalControls) {
+                Row(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = mapHeight),
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    color = TransitColors.Canvas,
-                    shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, TransitColors.Border)
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = sheetOverlap + 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(Modifier.fillMaxSize()) {
-                        // Subtle 36dp x 4dp drag handle pill (48dp touch target, tappable to toggle map size)
-                        val handleDesc = if (mapExpanded) s.collapseMap else s.expandMap
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = handleDesc
-                                ) { mapExpanded = !mapExpanded }
-                                .semantics { contentDescription = handleDesc },
+                    MapControlButtons(
+                        is3dEnabled = st.is3dEnabled,
+                        isMapExpanded = isMapLargerThanDefault,
+                        s = s,
+                        onToggle3d = vm::toggle3d,
+                        onMyLocation = onMyLocation,
+                        onToggleExpand = onToggleExpand
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = sheetOverlap + 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    MapControlButtons(
+                        is3dEnabled = st.is3dEnabled,
+                        isMapExpanded = isMapLargerThanDefault,
+                        s = s,
+                        onToggle3d = vm::toggle3d,
+                        onMyLocation = onMyLocation,
+                        onToggleExpand = onToggleExpand
+                    )
+                }
+            }
+
+            // Subtle attribution badge
+            Surface(
+                color = Color.White.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 14.dp, bottom = sheetOverlap + 12.dp)
+            ) {
+                Text(
+                    text = s.attribution,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 0.sp
+                    ),
+                    color = TransitColors.Muted,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        // 2. Pure White Floating Sheet (28dp radius, soft shadow, NO grey outline border)
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = mapHeight),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = Color.White,
+            shadowElevation = 16.dp
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                // Minimal drag handle
+                val handleDesc = if (isMapLargerThanDefault) s.collapseMap else s.expandMap
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp)
+                        .clickable(role = Role.Button, onClickLabel = handleDesc, onClick = onToggleExpand)
+                        .semantics { contentDescription = handleDesc },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(HandleColor)
+                    )
+                }
+
+                // Buttery smooth step transitions
+                val sheetStep: HomeFlowStep? = if (st.loading) null else st.flowStep
+                AnimatedContent(
+                    targetState = sheetStep,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val from = initialState
+                        val to = targetState
+                        if (from == null || to == null) {
+                            fadeIn(tween(200, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(150, easing = FastOutSlowInEasing))
+                        } else {
+                            val forward = to.ordinal >= from.ordinal
+                            val enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(200, easing = FastOutSlowInEasing)) { h ->
+                                    if (forward) h / 18 else -h / 18
+                                }
+                            val exit = fadeOut(tween(150, easing = FastOutSlowInEasing))
+                            enter togetherWith exit
+                        }
+                    },
+                    label = "homeSheetStep"
+                ) { step ->
+                    when (step) {
+                        null -> Box(
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                Modifier
-                                    .width(36.dp)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(HandleColor)
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(
+                                    color = TransitColors.Teal,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = s.loading,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TransitColors.Muted
+                                )
+                            }
                         }
 
-                        when {
-                            st.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(
-                                        color = TransitColors.Teal,
-                                        strokeWidth = 2.5.dp,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(
-                                        s.loading,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TransitColors.Muted
-                                    )
+                        HomeFlowStep.ACTIVE_TRIP -> {
+                            val activeJourney = detail ?: selected
+                            if (activeJourney != null) {
+                                val originPlace = remember(st.request.originPlaceId, st.dataset) {
+                                    vm.currentOriginPlace()
+                                }
+                                val destPlace = remember(st.request.destinationPlaceId, st.dataset) {
+                                    vm.currentDestinationPlace()
+                                }
+                                JourneyDetailScreen(
+                                    journey = activeJourney,
+                                    dataset = st.dataset,
+                                    language = lang,
+                                    speechController = vm.speech,
+                                    originPlace = originPlace,
+                                    destinationPlace = destPlace,
+                                    onOpenOla = { ExternalRideLauncher.openOla(context, originPlace, destPlace) },
+                                    onOpenUber = { ExternalRideLauncher.openUber(context, originPlace, destPlace) },
+                                    onOpenRapido = { ExternalRideLauncher.openRapido(context, originPlace, destPlace) },
+                                    onOpenMaps = { ExternalRideLauncher.openGoogleMaps(context, originPlace, destPlace) },
+                                    onOpenFlights = { ExternalRideLauncher.openFlightsFromIxu(context, null) },
+                                    onBack = vm::endTrip
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(
+                                            text = s.noJourney,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = TransitColors.Obsidian
+                                        )
+                                        OutlinedButton(
+                                            onClick = vm::endTrip,
+                                            border = BorderStroke(1.dp, TransitColors.Teal),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(s.back, color = TransitColors.Teal)
+                                        }
+                                    }
                                 }
                             }
-
-                            detail != null -> JourneyDetailScreen(
-                                journey = detail,
-                                dataset = st.dataset,
-                                language = lang,
-                                speechController = vm.speech,
-                                onBack = vm::closeDetail
-                            )
-
-                            else -> PlannerPane(
-                                vm = vm,
-                                st = st,
-                                s = s,
-                                journeys = journeys
-                            )
                         }
+
+                        HomeFlowStep.OPTIONS -> OptionsStepSheet(
+                            vm = vm,
+                            st = st,
+                            s = s,
+                            mr = mr,
+                            journeys = journeys,
+                            selected = selected,
+                            context = context
+                        )
+
+                        HomeFlowStep.SEARCH -> SearchStepSheet(
+                            vm = vm,
+                            st = st,
+                            s = s,
+                            mr = mr,
+                            context = context
+                        )
                     }
                 }
             }
@@ -376,138 +602,129 @@ fun HomeScreen(vm: TransitViewModel) {
 }
 
 @Composable
-private fun MapButton(
-    onClick: () -> Unit,
-    desc: String,
-    selected: Boolean = false,
-    content: @Composable () -> Unit
-) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) TransitColors.Teal else TransitColors.Card,
-        label = "mapBtnBg"
-    )
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = desc
-                this.selected = selected
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = bg,
-            border = BorderStroke(1.dp, if (selected) TransitColors.Teal else TransitColors.Border),
-            shadowElevation = 2.dp,
-            modifier = Modifier.size(44.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) { content() }
-        }
-    }
-}
-
-@Composable
-private fun TopBar(
+private fun MinimalMapHudBar(
+    userName: String,
+    isLoggedIn: Boolean,
     s: Strings,
     lang: AppLanguage,
     hasKey: Boolean,
+    onProfileClick: () -> Unit,
     onLang: (AppLanguage) -> Unit,
-    onKey: () -> Unit
+    onKey: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(TransitColors.Card)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(start = 14.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = s.appName,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.3).sp,
-                    lineHeight = 21.sp,
-                    color = TransitColors.Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = s.citySubtitle,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 14.sp,
-                    color = TransitColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+    val initial = remember(userName, isLoggedIn) {
+        if (isLoggedIn) userName.trim().firstOrNull()?.uppercaseChar()?.toString() else null
+    }
 
-            // Crisp EN | मराठी segmented capsule (36dp visible pill inside 48dp touch height)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Left: Sleek circular 44dp white Profile button
+        Surface(
+            onClick = onProfileClick,
+            shape = CircleShape,
+            color = Color.White,
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .size(44.dp)
+                .semantics { contentDescription = s.profileTitle }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (initial != null) {
+                    Text(
+                        text = initial,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = TransitColors.Obsidian
+                    )
+                } else {
+                    Icon(
+                        imageVector = TransitIcons.Person,
+                        contentDescription = null,
+                        tint = TransitColors.Obsidian,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        // Right: Single compact floating white pill (EN | मराठी + Key dot)
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color.White,
+            shadowElevation = 6.dp,
+            modifier = Modifier.height(42.dp)
+        ) {
             Row(
-                modifier = Modifier
-                    .height(48.dp)
-                    .semantics { contentDescription = s.switchLanguage },
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     modifier = Modifier
-                        .height(34.dp)
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(TransitColors.SurfaceSubtle)
-                        .border(1.dp, TransitColors.Border, RoundedCornerShape(17.dp))
-                        .padding(2.dp),
+                        .fillMaxHeight()
+                        .semantics { contentDescription = s.switchLanguage },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LangSegment(s.langEn, lang == AppLanguage.EN) { onLang(AppLanguage.EN) }
-                    LangSegment(s.langMr, lang == AppLanguage.MR) { onLang(AppLanguage.MR) }
+                    HudLangSegment(s.langEn, lang == AppLanguage.EN) { onLang(AppLanguage.EN) }
+                    HudLangSegment(s.langMr, lang == AppLanguage.MR) { onLang(AppLanguage.MR) }
                 }
-            }
 
-            Spacer(Modifier.width(2.dp))
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .width(1.dp)
+                        .height(18.dp)
+                        .background(DividerSubtle)
+                )
 
-            // Compact AI Key icon button (48dp target) with crisp 8dp status dot
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = onKey, modifier = Modifier.size(48.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onKey)
+                        .semantics {
+                            contentDescription = if (hasKey) s.apiKeySaved else s.apiKeyMissing
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        TransitIcons.Key,
-                        contentDescription = if (hasKey) s.apiKeySaved else s.apiKeyMissing,
-                        tint = TransitColors.Ink,
-                        modifier = Modifier.size(20.dp)
+                        imageVector = TransitIcons.Key,
+                        contentDescription = null,
+                        tint = TransitColors.Obsidian,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 6.dp, end = 6.dp)
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (hasKey) TransitColors.Origin else OfflineDotColor)
+                            .border(1.dp, Color.White, CircleShape)
                     )
                 }
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 11.dp, end = 10.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (hasKey) TransitColors.Origin else OfflineDotColor)
-                        .border(1.dp, TransitColors.Card, CircleShape)
-                )
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = TransitColors.Border)
     }
 }
 
 @Composable
-private fun LangSegment(text: String, active: Boolean, onClick: () -> Unit) {
+private fun HudLangSegment(text: String, active: Boolean, onClick: () -> Unit) {
     val bg by animateColorAsState(
-        targetValue = if (active) TransitColors.Teal else Color.Transparent,
-        label = "langBg"
+        targetValue = if (active) TransitColors.Obsidian else Color.Transparent,
+        animationSpec = tween(160),
+        label = "hudLangBg"
     )
     Box(
         modifier = Modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(15.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(bg)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics {
@@ -519,44 +736,917 @@ private fun LangSegment(text: String, active: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             text = text,
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-            color = if (active) Color.White else TransitColors.Ink,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.sp,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (active) Color.White else TransitColors.Muted,
             maxLines = 1
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlannerPane(
+private fun MapControlButtons(
+    is3dEnabled: Boolean,
+    isMapExpanded: Boolean,
+    s: Strings,
+    onToggle3d: () -> Unit,
+    onMyLocation: () -> Unit,
+    onToggleExpand: () -> Unit
+) {
+    MapFloatingButton(
+        onClick = onToggle3d,
+        desc = s.toggle3dDesc,
+        selected = is3dEnabled
+    ) {
+        Text(
+            text = if (is3dEnabled) s.map2d else s.map3d,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = if (is3dEnabled) Color.White else TransitColors.Obsidian
+        )
+    }
+    MapFloatingButton(
+        onClick = onMyLocation,
+        desc = "${s.myLocationLabel} · ${s.recenter}"
+    ) {
+        Icon(
+            imageVector = TransitIcons.MyLocation,
+            contentDescription = null,
+            tint = TransitColors.Teal,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+    MapFloatingButton(
+        onClick = onToggleExpand,
+        desc = if (isMapExpanded) s.collapseMap else s.expandMap
+    ) {
+        Icon(
+            imageVector = if (isMapExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = TransitColors.Obsidian,
+            modifier = Modifier.size(21.dp)
+        )
+    }
+}
+
+@Composable
+private fun MapFloatingButton(
+    onClick: () -> Unit,
+    desc: String,
+    selected: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) TransitColors.Obsidian else Color.White,
+        animationSpec = tween(160),
+        label = "mapFabBg"
+    )
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        shadowElevation = 5.dp,
+        modifier = Modifier
+            .size(42.dp)
+            .semantics {
+                contentDescription = desc
+                this.selected = selected
+            }
+    ) {
+        Box(contentAlignment = Alignment.Center) { content() }
+    }
+}
+
+// =========================================================================
+// STEP 1: SEARCH (Flagship Mobility Home — Zero Emojis, Zero Box Clutter)
+// =========================================================================
+
+@Composable
+private fun SearchStepSheet(
     vm: TransitViewModel,
     st: TransitUiState,
     s: Strings,
-    journeys: List<Journey>
+    mr: Boolean,
+    context: Context
 ) {
     val speechState by vm.speech.state.collectAsState()
     val isListening = speechState.isListening
     val partial = speechState.partialText
     val speechError = speechState.errorMessage
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+    val lang = st.request.language
+
     var micDenied by remember { mutableStateOf(false) }
-    var editingRoute by remember { mutableStateOf(false) }
-    var hubForOrigin by remember { mutableStateOf(false) }
-    var showFilters by remember { mutableStateOf(false) }
-    var showTime by remember { mutableStateOf(false) }
+    var editingOrigin by remember { mutableStateOf(false) }
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
         if (granted) vm.startVoice()
     }
 
+    val searchPlaceMatches = remember(st.queryText, st.dataset) {
+        val q = st.queryText.trim().lowercase()
+        if (q.length < 2) emptyList()
+        else st.dataset?.places.orEmpty().filter { p ->
+            p.nameEn.lowercase().contains(q) ||
+                p.nameMr.lowercase().contains(q) ||
+                p.aliases.any { it.lowercase().contains(q) }
+        }.take(4)
+    }
+
+    val micClickAction: () -> Unit = {
+        if (isListening) {
+            vm.speech.stopListening()
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            vm.startVoice()
+        } else {
+            permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. Minimal pickup line (NO box around it) + expandable inline origin editor
+        item(key = "pickup_line", contentType = "pickup_line") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 34.dp)
+                        .clickable(role = Role.Button) { editingOrigin = !editingOrigin },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(TransitColors.Origin)
+                    )
+                    Text(
+                        text = "${if (mr) "इथून" else "From"} · ${st.originText.ifBlank { s.myLocationLabel }}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = TransitColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = s.changePlace,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = TransitColors.Teal,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = editingOrigin,
+                    enter = expandVertically(
+                        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                    ) + fadeOut(tween(140))
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SoftSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            PlaceField(
+                                label = s.pickupLabel,
+                                text = st.originText,
+                                onText = vm::onOriginTextChange,
+                                suggestions = st.originSuggestions,
+                                lang = lang,
+                                onSelect = {
+                                    vm.selectOrigin(it)
+                                    editingOrigin = false
+                                },
+                                onPick = {
+                                    vm.setPickTarget(PickTarget.ORIGIN)
+                                    editingOrigin = false
+                                },
+                                pickActive = st.pickTarget == PickTarget.ORIGIN,
+                                pickDesc = s.pickOnMap,
+                                onFocus = {}
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    onClick = {
+                                        vm.setMyLocationAsOrigin()
+                                        editingOrigin = false
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            TransitIcons.MyLocation,
+                                            contentDescription = null,
+                                            tint = TransitColors.Teal,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = s.myLocationLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TransitColors.Teal,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    onClick = {
+                                        vm.setPickTarget(PickTarget.ORIGIN)
+                                        editingOrigin = false
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(42.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Place,
+                                            contentDescription = null,
+                                            tint = TransitColors.Obsidian,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = s.pickOnMap,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TransitColors.Obsidian,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Single Unified Hero Search Pill (56dp, 18dp radius, #F1F5F9 fill, embedded 44dp Teal Mic)
+        item(key = "hero_search_pill", contentType = "hero_search_pill") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = PillTrackBg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = st.queryText,
+                            onValueChange = vm::onQueryChange,
+                            placeholder = {
+                                Text(
+                                    text = if (mr) "कुठे जायचे?" else "Where to?",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = (-0.25).sp
+                                    ),
+                                    color = TransitColors.Obsidian.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.25).sp,
+                                color = TransitColors.Obsidian
+                            ),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = TransitColors.Obsidian,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                if (st.planning) {
+                                    CircularProgressIndicator(
+                                        color = TransitColors.Teal,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else if (st.queryText.isNotBlank()) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { vm.onQueryChange("") },
+                                            modifier = Modifier.size(34.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = s.clear,
+                                                tint = TransitColors.Muted,
+                                                modifier = Modifier.size(17.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                vm.submitQuery()
+                                            },
+                                            shape = CircleShape,
+                                            color = TransitColors.Obsidian,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .semantics {
+                                                    contentDescription = if (st.hasApiKey) s.askAi else s.plan
+                                                }
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    TransitIcons.ArrowForward,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    focusManager.clearFocus()
+                                    vm.submitQuery()
+                                }
+                            ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent,
+                                cursorColor = TransitColors.Teal
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { contentDescription = s.whereToBig }
+                        )
+
+                        Spacer(Modifier.width(4.dp))
+
+                        // Embedded 44dp circular Teal Voice Mic Button
+                        EmbeddedVoiceMicButton(
+                            isListening = isListening,
+                            desc = s.mic,
+                            onClick = micClickAction
+                        )
+                    }
+                }
+
+                // Live listening bar (shown only while actively recording)
+                AnimatedVisibility(
+                    visible = isListening,
+                    enter = expandVertically(
+                        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                    ) + fadeOut(tween(140))
+                ) {
+                    VoiceListeningBanner(
+                        s = s,
+                        partialText = partial,
+                        onStop = { vm.speech.stopListening() },
+                        onCancel = { vm.speech.cancelListening() }
+                    )
+                }
+
+                // Instant autocomplete suggestions while typing
+                if (searchPlaceMatches.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth()) {
+                        searchPlaceMatches.forEachIndexed { idx, place ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .clickable(role = Role.Button) {
+                                        focusManager.clearFocus()
+                                        vm.onQueryChange("")
+                                        vm.selectDestination(place)
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (place.id == "place_airport") TransitColors.OlaLimeSoft
+                                            else PillTrackBg
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (place.id == "place_airport") TransitIcons.Flight else Icons.Default.Place,
+                                        contentDescription = null,
+                                        tint = TransitColors.Teal,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = place.displayName(lang),
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = TransitColors.Obsidian,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (place.category.isNotBlank()) {
+                                        Text(
+                                            text = place.category.replace('_', ' '),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TransitColors.Muted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Icon(
+                                    imageVector = TransitIcons.ArrowForward,
+                                    contentDescription = null,
+                                    tint = TransitColors.Subtle,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            if (idx < searchPlaceMatches.lastIndex) {
+                                HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Honest voice / fallback / ambiguity notices (only when present)
+        if (micDenied || speechError != null) {
+            item(key = "search_mic_banner", contentType = "amber_banner") {
+                CalmAmberBanner(if (micDenied) s.micPermissionDenied else speechError.orEmpty())
+            }
+        }
+        st.fallbackText?.let { msg ->
+            item(key = "search_fallback", contentType = "amber_banner") {
+                CalmAmberBanner(msg)
+            }
+        }
+        if (st.originCandidates.isNotEmpty() || st.destinationCandidates.isNotEmpty()) {
+            item(key = "search_clarify", contentType = "clarify_card") {
+                ClarificationCard(
+                    s = s,
+                    lang = lang,
+                    originCandidates = st.originCandidates,
+                    destinationCandidates = st.destinationCandidates,
+                    onPickOrigin = vm::selectOrigin,
+                    onPickDest = vm::selectDestination
+                )
+            }
+        }
+
+        // 3. Modern 4-Tile "Ways to Move" Service Strip (Zero Emojis)
+        item(key = "ways_to_move", contentType = "ways_to_move") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ServiceModeTile(
+                    label = s.bus,
+                    icon = TransitIcons.Bus,
+                    circleBg = TransitColors.TealTint,
+                    iconTint = TransitColors.Teal,
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.updateRequest {
+                            it.copy(
+                                allowedModes = it.allowedModes + TransitMode.BUS,
+                                objective = RouteObjective.CHEAPEST
+                            )
+                        }
+                        vm.showOptions()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                ServiceModeTile(
+                    label = if (mr) "ऑटो / कॅब" else "Auto / Cab",
+                    icon = TransitIcons.Auto,
+                    circleBg = TransitColors.AutoTint,
+                    iconTint = TransitColors.Auto,
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.updateRequest {
+                            it.copy(
+                                allowedModes = it.allowedModes + TransitMode.AUTO_RICKSHAW,
+                                objective = RouteObjective.FASTEST
+                            )
+                        }
+                        vm.showOptions()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                ServiceModeTile(
+                    label = s.walk,
+                    icon = TransitIcons.Walk,
+                    circleBg = TransitColors.WalkTint,
+                    iconTint = TransitColors.Walk,
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.updateRequest {
+                            it.copy(
+                                allowedModes = it.allowedModes + TransitMode.WALK,
+                                objective = RouteObjective.LEAST_WALKING
+                            )
+                        }
+                        vm.showOptions()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                ServiceModeTile(
+                    label = if (mr) "विमान IXU" else "Flight IXU",
+                    icon = TransitIcons.Flight,
+                    circleBg = TransitColors.OlaLimeSoft,
+                    iconTint = TransitColors.TealDark,
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.openDestinationFromQuickPick("Airport", highlightFlights = true)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 4. Clean Single-Column Popular Destinations List (Zero Emojis, Hairline Dividers)
+        item(key = "popular_header", contentType = "section_header") {
+            Text(
+                text = s.quickDestinations,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.1.sp
+                ),
+                color = TransitColors.Muted,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
+        itemsIndexed(
+            items = PopularDestinations,
+            key = { _, item -> "pop_${item.query}" },
+            contentType = { _, _ -> "popular_row" }
+        ) { index, dest ->
+            Column(Modifier.fillMaxWidth()) {
+                PopularDestinationRow(
+                    dest = dest,
+                    mr = mr,
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.openDestinationFromQuickPick(
+                            query = dest.query,
+                            highlightFlights = dest.highlightFlights
+                        )
+                    }
+                )
+                if (index < PopularDestinations.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 52.dp),
+                        thickness = 0.75.dp,
+                        color = DividerSubtle
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmbeddedVoiceMicButton(
+    isListening: Boolean,
+    desc: String,
+    onClick: () -> Unit
+) {
+    val pulseScale = if (isListening) {
+        val transition = rememberInfiniteTransition(label = "micPulse")
+        val anim by transition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.16f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "micScale"
+        )
+        anim
+    } else {
+        1.0f
+    }
+
+    val bg by animateColorAsState(
+        targetValue = if (isListening) TransitColors.Dest else TransitColors.Teal,
+        animationSpec = tween(180),
+        label = "micBg"
+    )
+
+    Box(
+        modifier = Modifier.size(46.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isListening) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .scale(pulseScale)
+                    .clip(CircleShape)
+                    .background(TransitColors.Dest.copy(alpha = 0.24f))
+            )
+        }
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = bg,
+            modifier = Modifier
+                .size(44.dp)
+                .semantics { contentDescription = desc }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isListening) TransitIcons.Stop else TransitIcons.Mic,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceModeTile(
+    label: String,
+    icon: ImageVector,
+    circleBg: Color,
+    iconTint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = SoftSurface,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(circleBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.1).sp
+                ),
+                color = TransitColors.Obsidian,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun PopularDestinationRow(
+    dest: PopularDestination,
+    mr: Boolean,
+    onClick: () -> Unit
+) {
+    val title = if (mr) dest.titleMr else dest.titleEn
+    val subtitle = if (mr) dest.subtitleMr else dest.subtitleEn
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(dest.circleBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = dest.icon,
+                contentDescription = null,
+                tint = dest.iconTint,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
+                ),
+                color = TransitColors.Obsidian,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = TransitColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = TransitIcons.ArrowForward,
+            contentDescription = null,
+            tint = HandleColor,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun VoiceListeningBanner(
+    s: Strings,
+    partialText: String,
+    onStop: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = TransitColors.AlertBg,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = s.listening }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(TransitColors.Dest)
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = s.listening,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = TransitColors.Dest
+                )
+                Text(
+                    text = partialText.ifBlank { "…" },
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = TransitColors.Obsidian,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TextButton(
+                onClick = onStop,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+            ) {
+                Text(s.stop, color = TransitColors.Dest, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            TextButton(
+                onClick = onCancel,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 44.dp)
+            ) {
+                Text(s.cancel, color = TransitColors.Muted, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+// =========================================================================
+// STEP 2: OPTIONS (Crisp Modern Ride Picker + Segmented Control + Sticky CTA)
+// =========================================================================
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OptionsStepSheet(
+    vm: TransitViewModel,
+    st: TransitUiState,
+    s: Strings,
+    mr: Boolean,
+    journeys: List<Journey>,
+    selected: Journey?,
+    context: Context
+) {
     val req = st.request
     val lang = req.language
-    val mr = lang == AppLanguage.MR
+    var editingRoute by remember { mutableStateOf(false) }
+    var hubForOrigin by remember { mutableStateOf(false) }
+    var showMoreFilters by remember { mutableStateOf(false) }
+    var showTimeDialog by remember { mutableStateOf(false) }
+    var flightExpanded by remember { mutableStateOf(false) }
 
-    val activeFilterCount = remember(req) {
+    val originPlace = remember(req.originPlaceId, st.dataset) { vm.currentOriginPlace() }
+    val destPlace = remember(req.destinationPlaceId, st.dataset) { vm.currentDestinationPlace() }
+    val todayIso = remember { CrowdContext.todayIso() }
+
+    val isAirportDestination = remember(st.showFlightCard, req.destinationPlaceId, destPlace?.id, st.destinationText) {
+        st.showFlightCard ||
+            req.destinationPlaceId == "place_airport" ||
+            destPlace?.id == "place_airport" ||
+            st.destinationText.contains("airport", ignoreCase = true) ||
+            st.destinationText.contains("विमानतळ")
+    }
+
+    val activeFilterCount = remember(req, todayIso) {
         var count = 0
         if (req.wheelchairRequired) count++
         if (req.studentConcession) count++
@@ -564,628 +1654,646 @@ private fun PlannerPane(
         if (req.maxFareInr != null) count++
         if (req.maxWalkMeters != null) count++
         if (req.allowedModes.size < 3) count++
+        if (req.partySize > 1) count++
+        if (req.travelDate != todayIso) count++
+        if (req.timeMode == TimeMode.ARRIVE_BY) count++
         count
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // 1. Compact Unified Search & Voice Bar (50dp)
-        item(key = "search_bar") {
-            UnifiedSearchBar(
-                query = st.queryText,
-                hint = s.searchHint,
-                planning = st.planning,
-                isListening = isListening,
-                clearDesc = s.clear,
-                micDesc = s.mic,
-                goDesc = if (st.hasApiKey) s.askAi else s.plan,
-                onQueryChange = vm::onQueryChange,
-                onSubmit = {
-                    focusManager.clearFocus()
-                    vm.submitQuery()
-                },
-                onMicClick = {
-                    if (isListening) {
-                        vm.speech.stopListening()
-                    } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-                        == PackageManager.PERMISSION_GRANTED
-                    ) {
-                        vm.startVoice()
-                    } else {
-                        permLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                }
-            )
-        }
-
-        // 2. Active Voice Listening Bar
-        item(key = "voice_bar") {
-            AnimatedVisibility(
-                visible = isListening,
-                enter = expandVertically(spring(0.85f, 450f)) + fadeIn(),
-                exit = shrinkVertically(spring(0.85f, 450f)) + fadeOut()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFFF5F5),
-                    border = BorderStroke(1.dp, TransitColors.Dest),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = s.listening }
-                ) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(TransitColors.Dest)
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = s.listening,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TransitColors.Dest
-                            )
-                            Text(
-                                text = partial.ifBlank { "…" },
-                                fontSize = 13.sp,
-                                color = TransitColors.Ink,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        TextButton(
-                            onClick = { vm.speech.stopListening() },
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        ) {
-                            Text(s.stop, color = TransitColors.Dest, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        }
-                        TextButton(
-                            onClick = { vm.speech.cancelListening() },
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        ) {
-                            Text(s.cancel, color = TransitColors.Muted, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Honest Banners (Mic / Fallback / Ambiguity)
-        if (micDenied || speechError != null) {
-            item(key = "mic_banner") {
-                CalmAmberBanner(if (micDenied) s.micPermissionDenied else speechError.orEmpty())
-            }
-        }
-        st.fallbackText?.let { msg ->
-            item(key = "fallback_banner") {
-                CalmAmberBanner(msg)
-            }
-        }
-        if (st.originCandidates.isNotEmpty() || st.destinationCandidates.isNotEmpty()) {
-            item(key = "clarify_banner") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = TransitColors.Card,
-                    border = BorderStroke(1.dp, TransitColors.Border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(s.clarify, style = MaterialTheme.typography.titleSmall, color = TransitColors.Ink)
-                        if (st.originCandidates.isNotEmpty()) {
-                            CandidateRow(s.origin, st.originCandidates, lang, vm::selectOrigin)
-                        }
-                        if (st.destinationCandidates.isNotEmpty()) {
-                            CandidateRow(s.destination, st.destinationCandidates, lang, vm::selectDestination)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Compact Origin -> Destination Capsule (~74dp collapsed)
-        item(key = "route_capsule") {
-            OriginDestinationCapsule(
-                st = st,
-                s = s,
-                lang = lang,
-                editing = editingRoute,
-                hubForOrigin = hubForOrigin,
-                onTapOrigin = {
-                    hubForOrigin = true
-                    editingRoute = !editingRoute
-                },
-                onTapDest = {
-                    hubForOrigin = false
-                    editingRoute = !editingRoute
-                },
-                onCloseEdit = { editingRoute = false },
-                onFocusOrigin = { hubForOrigin = true },
-                onFocusDest = { hubForOrigin = false },
-                onOriginText = vm::onOriginTextChange,
-                onDestText = vm::onDestinationTextChange,
-                onSelectOrigin = { vm.selectOrigin(it) },
-                onSelectDest = {
-                    vm.selectDestination(it)
-                    editingRoute = false
-                },
-                onPickTarget = vm::setPickTarget,
-                onSwap = vm::swap,
-                onSelectHub = { key ->
-                    vm.selectHub(key, hubForOrigin)
-                    if (!hubForOrigin) editingRoute = false
-                }
-            )
-        }
-
-        // 5. Single Sleek Control Strip (Time, Objectives, Filters)
-        item(key = "control_strip") {
-            val timePrefix = if (req.timeMode == TimeMode.DEPART_AT) {
-                if (mr) "निघणे" else "Depart"
-            } else {
-                if (mr) "पोहोचणे" else "Arrive"
-            }
-            val timeLabel = "$timePrefix ${formatMinutesOfDay(req.timeMinutesOfDay)}"
-            val filtersText = if (mr) {
-                if (activeFilterCount > 0) "फिल्टर · $activeFilterCount" else "फिल्टर"
-            } else {
-                if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filters"
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Time pill
-                ControlPill(
-                    label = timeLabel,
-                    selected = false,
-                    accent = false,
-                    desc = s.pickTime,
-                    leadingIcon = {
-                        Icon(
-                            ClockGlyph,
-                            contentDescription = null,
-                            tint = TransitColors.Teal,
-                            modifier = Modifier.size(15.dp)
-                        )
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Compact Route Summary Row (Back + Origin -> Dest + Swap)
+            item(key = "route_header", contentType = "route_header") {
+                CompactRouteSummary(
+                    st = st,
+                    s = s,
+                    lang = lang,
+                    editing = editingRoute,
+                    onBack = vm::backToSearch,
+                    onTapOrigin = {
+                        hubForOrigin = true
+                        editingRoute = !editingRoute
                     },
-                    onClick = { showTime = true }
-                )
-
-                // 3 Objective pills (Swiss dark ink when selected)
-                ControlPill(
-                    label = s.fastest,
-                    selected = req.objective == RouteObjective.FASTEST,
-                    onClick = { vm.setObjective(RouteObjective.FASTEST) }
-                )
-                ControlPill(
-                    label = s.cheapest,
-                    selected = req.objective == RouteObjective.CHEAPEST,
-                    onClick = { vm.setObjective(RouteObjective.CHEAPEST) }
-                )
-                ControlPill(
-                    label = s.leastWalk,
-                    selected = req.objective == RouteObjective.LEAST_WALKING,
-                    onClick = { vm.setObjective(RouteObjective.LEAST_WALKING) }
-                )
-
-                // Filters pill with active count badge
-                ControlPill(
-                    label = filtersText,
-                    selected = showFilters || activeFilterCount > 0,
-                    accent = activeFilterCount > 0 && !showFilters,
-                    leadingIcon = {
-                        Icon(
-                            SlidersGlyph,
-                            contentDescription = null,
-                            tint = when {
-                                showFilters -> Color.White
-                                activeFilterCount > 0 -> TransitColors.Teal
-                                else -> TransitColors.Muted
-                            },
-                            modifier = Modifier.size(15.dp)
-                        )
+                    onTapDest = {
+                        hubForOrigin = false
+                        editingRoute = !editingRoute
                     },
-                    onClick = { showFilters = !showFilters }
+                    onCloseEdit = { editingRoute = false },
+                    onFocusOrigin = { hubForOrigin = true },
+                    onFocusDest = { hubForOrigin = false },
+                    onOriginText = vm::onOriginTextChange,
+                    onDestText = vm::onDestinationTextChange,
+                    onSelectOrigin = { vm.selectOrigin(it) },
+                    onSelectDest = {
+                        vm.selectDestination(it)
+                        editingRoute = false
+                    },
+                    onPickTarget = vm::setPickTarget,
+                    onSwap = vm::swap,
+                    onSelectHub = { key ->
+                        vm.selectHub(key, hubForOrigin)
+                        if (!hubForOrigin) editingRoute = false
+                    }
                 )
             }
-        }
 
-        // Group and date stay in view. Event intelligence is automatic; only travel needs are optional.
-        item(key = "trip_context") {
-            TripContextControls(request = req, vm = vm, mr = mr)
-        }
-
-        // 6. Expandable Preferences Drawer
-        item(key = "filters_drawer") {
-            AnimatedVisibility(
-                visible = showFilters,
-                enter = expandVertically(spring(0.85f, 450f)) + fadeIn(),
-                exit = shrinkVertically(spring(0.85f, 450f)) + fadeOut()
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = TransitColors.Card,
-                    border = BorderStroke(1.dp, TransitColors.Border),
-                    modifier = Modifier.fillMaxWidth()
+            // 2. Modern Segmented Control Bar (Cheapest | Comfortable | Fastest) + Circular More Button
+            item(key = "segmented_control", contentType = "segmented_control") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // Modes
-                        FilterSectionLabel(if (mr) "वाहन प्रकार" else "Modes")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            FilterOptionPill(s.bus, TransitMode.BUS in req.allowedModes) {
-                                vm.toggleMode(TransitMode.BUS)
-                            }
-                            FilterOptionPill(s.walk, TransitMode.WALK in req.allowedModes) {
-                                vm.toggleMode(TransitMode.WALK)
-                            }
-                            FilterOptionPill(s.autoEst, TransitMode.AUTO_RICKSHAW in req.allowedModes) {
-                                vm.toggleMode(TransitMode.AUTO_RICKSHAW)
-                            }
-                        }
+                    ObjectiveSegmentedBar(
+                        selected = req.objective,
+                        cheapestLabel = s.cheapest,
+                        comfortableLabel = s.comfortable,
+                        fastestLabel = s.fastest,
+                        onSelect = vm::setObjective,
+                        modifier = Modifier.weight(1f)
+                    )
 
-                        // Optional functional needs, rather than medical diagnoses.
-                        FilterSectionLabel(if (mr) "प्रवासाच्या ऐच्छिक गरजा" else "Optional travel needs")
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            FilterOptionPill(s.stepFree, req.wheelchairRequired) {
-                                vm.setStepFree(!req.wheelchairRequired)
-                            }
-                            FilterOptionPill(
-                                label = if (mr) "नोंदवलेले कार्यक्रम कमी असलेला मार्ग" else "Prefer fewer known event hotspots",
-                                selected = req.preferLessCrowding
-                            ) { vm.setPreferLessCrowding(!req.preferLessCrowding) }
-                            FilterOptionPill(
-                                label = "${s.student} (-67%)",
-                                selected = req.studentConcession
-                            ) {
-                                vm.setStudent(!req.studentConcession)
-                            }
-                        }
-                        Text(
-                            text = if (mr) "आरोग्याविषयी माहिती देणे आवश्यक नाही. चालण्याची मर्यादा, पायरीविरहित मार्ग किंवा कमी गर्दीचे पर्याय निवडा."
-                            else "Health information is optional. Choose walking limits, step-free access or less crowding; no diagnosis needed.",
-                            color = TransitColors.Muted,
-                            fontSize = 11.sp
+                    // Compact circular Sliders button for More filters
+                    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        val moreBg by animateColorAsState(
+                            targetValue = if (showMoreFilters) TransitColors.Obsidian else PillTrackBg,
+                            animationSpec = tween(160),
+                            label = "moreBtnBg"
                         )
-
-                        // Budget
-                        FilterSectionLabel(s.budget)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            onClick = { showMoreFilters = !showMoreFilters },
+                            shape = CircleShape,
+                            color = moreBg,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .semantics {
+                                    contentDescription = s.moreFilters
+                                    this.selected = showMoreFilters
+                                }
                         ) {
-                            BudgetOptions.forEach { limit ->
-                                FilterOptionPill(
-                                    label = s.budgetLabel(limit),
-                                    selected = req.maxFareInr == limit
-                                ) { vm.setBudget(limit) }
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = TransitIcons.Sliders,
+                                    contentDescription = null,
+                                    tint = if (showMoreFilters) Color.White else TransitColors.Obsidian,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
-
-                        // Max Walk
-                        FilterSectionLabel(s.maxWalk)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            MaxWalkOptions.forEach { limit ->
-                                FilterOptionPill(
-                                    label = s.walkLimitLabel(limit),
-                                    selected = req.maxWalkMeters == limit
-                                ) { vm.setMaxWalk(limit) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item(key = "event_coverage") {
-            Text(
-                text = if (mr) "बस मार्ग आणि वेळा नमुना अंदाज आहेत, पडताळलेले वेळापत्रक नाही. पिवळी वर्तुळे संभाव्य कार्यक्रमांची ठिकाणे दाखवतात; प्रत्यक्ष वाहतूक नाही."
-                    else "Bus routes and times are prototype estimates, not verified schedules. Amber circles mark possible event hotspots, not live traffic.",
-                color = TransitColors.Muted, fontSize = 12.sp
-            )
-        }
-        // 7. Grounded Gemini Recommendation Strip (never overrides engine numbers)
-        st.explanation?.let { ex ->
-            item(key = "ai_explanation") {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = TransitColors.Card,
-                    border = BorderStroke(1.dp, TransitColors.Border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        Box(
-                            Modifier
-                                .width(3.dp)
-                                .fillMaxHeight()
-                                .background(TransitColors.Teal)
-                        )
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        if (activeFilterCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 2.dp, end = 2.dp)
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(TransitColors.Teal)
+                                    .border(1.5.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = s.aiInsight,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TransitColors.Teal,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = activeFilterCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        lineHeight = 10.sp
+                                    ),
+                                    color = Color.White
                                 )
-                                if (ex.modelUsed.isNotBlank()) {
-                                    Surface(
-                                        color = TransitColors.SurfaceSubtle,
-                                        shape = RoundedCornerShape(4.dp)
-                                    ) {
-                                        Text(
-                                            text = ex.modelUsed,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = TransitColors.Muted,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Expandable Full Preferences Drawer (Time, Date/Travellers, Modes, Step-free, Events, Student, Budget, Walk)
+            item(key = "more_filters_drawer", contentType = "more_filters_drawer") {
+                AnimatedVisibility(
+                    visible = showMoreFilters,
+                    enter = expandVertically(
+                        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                    ) + fadeIn(tween(180)),
+                    exit = shrinkVertically(
+                        spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                    ) + fadeOut(tween(140))
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SoftSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val timePrefix = if (req.timeMode == TimeMode.DEPART_AT) {
+                                if (mr) "निघणे" else "Depart"
+                            } else {
+                                if (mr) "पोहोचणे" else "Arrive"
+                            }
+                            Surface(
+                                onClick = { showTimeDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.White,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 46.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = TransitIcons.Clock,
+                                        contentDescription = null,
+                                        tint = TransitColors.Teal,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Text(
+                                        text = "$timePrefix · ${formatMinutesOfDay(req.timeMinutesOfDay)}",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                                        color = TransitColors.Obsidian,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = s.changePlace,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TransitColors.Teal
+                                    )
+                                }
+                            }
+
+                            TripContextControls(request = req, vm = vm, mr = mr)
+
+                            FilterSectionLabel(if (mr) "वाहन प्रकार" else "Modes")
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChipPill(s.bus, TransitMode.BUS in req.allowedModes) {
+                                    vm.toggleMode(TransitMode.BUS)
+                                }
+                                FilterChipPill(s.walk, TransitMode.WALK in req.allowedModes) {
+                                    vm.toggleMode(TransitMode.WALK)
+                                }
+                                FilterChipPill(s.autoEst, TransitMode.AUTO_RICKSHAW in req.allowedModes) {
+                                    vm.toggleMode(TransitMode.AUTO_RICKSHAW)
+                                }
+                            }
+
+                            FilterSectionLabel(if (mr) "प्रवासाच्या गरजा" else "Travel preferences")
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChipPill(s.stepFree, req.wheelchairRequired) {
+                                    vm.setStepFree(!req.wheelchairRequired)
+                                }
+                                FilterChipPill(
+                                    label = if (mr) "कमी कार्यक्रम मार्ग" else "Fewer event hotspots",
+                                    selected = req.preferLessCrowding
+                                ) {
+                                    vm.setPreferLessCrowding(!req.preferLessCrowding)
+                                }
+                                FilterChipPill(
+                                    label = "${s.student} (-67%)",
+                                    selected = req.studentConcession
+                                ) {
+                                    vm.setStudent(!req.studentConcession)
                                 }
                             }
                             Text(
-                                text = if (mr) ex.headlineMr else ex.headlineEn,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TransitColors.Ink
+                                text = if (mr) "आरोग्याविषयी माहिती आवश्यक नाही. चालण्याची मर्यादा, पायरीविरहित मार्ग किंवा कमी गर्दीचे पर्याय निवडा."
+                                else "Health information is optional. Choose walking limits, step-free access or fewer hotspots.",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = TransitColors.Muted
+                            )
+
+                            FilterSectionLabel(s.budget)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                BudgetOptions.forEach { limit ->
+                                    FilterChipPill(
+                                        label = s.budgetLabel(limit),
+                                        selected = req.maxFareInr == limit
+                                    ) { vm.setBudget(limit) }
+                                }
+                            }
+
+                            FilterSectionLabel(s.maxWalk)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                MaxWalkOptions.forEach { limit ->
+                                    FilterChipPill(
+                                        label = s.walkLimitLabel(limit),
+                                        selected = req.maxWalkMeters == limit
+                                    ) { vm.setMaxWalk(limit) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Optional Banners + AI Insight
+            st.fallbackText?.let { msg ->
+                item(key = "options_fallback", contentType = "amber_banner") {
+                    CalmAmberBanner(msg)
+                }
+            }
+            if (st.originCandidates.isNotEmpty() || st.destinationCandidates.isNotEmpty()) {
+                item(key = "options_clarify", contentType = "clarify_card") {
+                    ClarificationCard(
+                        s = s,
+                        lang = lang,
+                        originCandidates = st.originCandidates,
+                        destinationCandidates = st.destinationCandidates,
+                        onPickOrigin = vm::selectOrigin,
+                        onPickDest = vm::selectDestination
+                    )
+                }
+            }
+            st.explanation?.let { ex ->
+                item(key = "ai_insight", contentType = "ai_insight") {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = SelectedRowTint,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            Box(
+                                Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .background(TransitColors.Teal)
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = if (mr) ex.headlineMr else ex.headlineEn,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = TransitColors.Obsidian
+                                )
+                                Text(
+                                    text = if (mr) ex.tradeoffNoteMr else ex.tradeoffNoteEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TransitColors.Muted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 5. Clean Modern Ride Option Rows
+            if (st.planning && journeys.isEmpty()) {
+                item(key = "planning_spinner", contentType = "planning_spinner") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            color = TransitColors.Teal,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = s.planning,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TransitColors.Muted
+                        )
+                    }
+                }
+            } else if (journeys.isNotEmpty()) {
+                items(
+                    items = journeys,
+                    key = { it.id },
+                    contentType = { "ride_option_row" }
+                ) { journey ->
+                    val isSelected = journey.id == selected?.id
+                    ModernRideOptionRow(
+                        journey = journey,
+                        s = s,
+                        mr = mr,
+                        selected = isSelected,
+                        onSelect = { vm.selectJourney(journey.id) }
+                    )
+                }
+            } else {
+                val plan = st.planResult
+                if (plan != null && plan.noJourneyReason != NoJourneyReason.NONE) {
+                    item(key = "empty_state", contentType = "empty_state") {
+                        HonestEmptyStateCard(
+                            reason = plan.noJourneyReason,
+                            guidance = if (mr) plan.guidanceMr.ifBlank { plan.guidanceEn } else plan.guidanceEn,
+                            req = req,
+                            s = s,
+                            mr = mr,
+                            onCallHelpline = { ExternalRideLauncher.callHelpline(context, s.helplineNumber) },
+                            onTurnOffStepFree = { vm.setStepFree(false) },
+                            onClearBudget = { vm.setBudget(null) },
+                            onClearMaxWalk = { vm.setMaxWalk(null) },
+                            onResetFilters = {
+                                vm.setPreferLessCrowding(false)
+                                vm.updateRequest {
+                                    it.copy(
+                                        wheelchairRequired = false,
+                                        preferLessCrowding = false,
+                                        maxFareInr = null,
+                                        maxWalkMeters = null,
+                                        allowedModes = setOf(
+                                            TransitMode.BUS,
+                                            TransitMode.WALK,
+                                            TransitMode.AUTO_RICKSHAW
+                                        )
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 6. Sleek External Ride Pills Row ("Or book directly" + Ola · Rapido · Uber)
+            item(key = "external_ride_pills", contentType = "external_ride_pills") {
+                Column(
+                    modifier = Modifier.padding(top = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (mr) "किंवा थेट बुक करा" else "Or book directly",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = TransitColors.Muted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ExternalRidePill(
+                            label = "Ola",
+                            desc = s.bookOnOla,
+                            icon = TransitIcons.Car,
+                            containerColor = TransitColors.Obsidian,
+                            iconTint = OlaChipAccent,
+                            textColor = Color.White,
+                            onClick = { ExternalRideLauncher.openOla(context, originPlace, destPlace) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExternalRidePill(
+                            label = "Rapido",
+                            desc = s.bookOnRapido,
+                            icon = TransitIcons.Bike,
+                            containerColor = RapidoChipYellow,
+                            iconTint = TransitColors.Obsidian,
+                            textColor = TransitColors.Obsidian,
+                            onClick = { ExternalRideLauncher.openRapido(context, originPlace, destPlace) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ExternalRidePill(
+                            label = "Uber",
+                            desc = s.bookOnUber,
+                            icon = TransitIcons.Car,
+                            containerColor = TransitColors.Obsidian,
+                            iconTint = Color.White,
+                            textColor = Color.White,
+                            onClick = { ExternalRideLauncher.openUber(context, originPlace, destPlace) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // 7. Flights from IXU (prominent when Airport/Flight active, sleek 1-tap pill otherwise)
+            item(
+                key = "flights_ixu",
+                contentType = if (isAirportDestination || flightExpanded) "flight_card" else "flight_pill"
+            ) {
+                if (isAirportDestination || flightExpanded) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = SelectedRowTint,
+                        border = BorderStroke(1.dp, TransitColors.TealContainer),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(TransitColors.Teal),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = TransitIcons.Flight,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = s.flightsFromIxu,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = TransitColors.Obsidian,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = s.flightsSubtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                    color = TransitColors.Muted,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                onClick = { ExternalRideLauncher.openFlightsFromIxu(context, null) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = TransitColors.Obsidian,
+                                modifier = Modifier.height(38.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = s.openFlights,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = TransitIcons.OpenInNew,
+                                        contentDescription = null,
+                                        tint = TransitColors.OlaLime,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        onClick = { flightExpanded = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = SoftSurface,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = TransitIcons.Flight,
+                                contentDescription = null,
+                                tint = TransitColors.Teal,
+                                modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = if (mr) ex.tradeoffNoteMr else ex.tradeoffNoteEn,
-                                fontSize = 12.sp,
-                                color = TransitColors.Muted
+                                text = s.flightsFromIxu,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                color = TransitColors.Obsidian,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = s.openFlights,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TransitColors.Teal,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) {
+                                        ExternalRideLauncher.openFlightsFromIxu(context, null)
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
-        }
 
-        // 8. Swiss / Citymapper 3-Row Journey Option Cards
-        val plan = st.planResult
-        if (journeys.isNotEmpty()) {
-            items(journeys, key = { it.id }) { j ->
-                val isSelected = j.id == st.selectedJourneyId
-                JourneyCard(
-                    j = j,
-                    s = s,
-                    mr = mr,
-                    selected = isSelected,
-                    onClickCard = {
-                        if (isSelected) vm.openDetail(j.id) else vm.selectJourney(j.id)
-                    },
-                    onDetail = { vm.openDetail(j.id) }
+            // Quiet honest prototype footnote
+            item(key = "prototype_footnote", contentType = "footnote") {
+                Text(
+                    text = if (mr) "नमुना अंदाज — बस क्रमांक व वेळा प्रवासापूर्वी तपासा. पिवळे बिंदू कार्यक्रमाची ठिकाणे दाखवतात."
+                    else "Prototype estimates — confirm bus numbers & times locally. Amber markers mark event hotspots.",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = TransitColors.Subtle,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        } else if (plan != null && plan.noJourneyReason != NoJourneyReason.NONE) {
-            item(key = "empty_state") {
-                HonestEmptyStateCard(
-                    reason = plan.noJourneyReason,
-                    guidance = if (mr) plan.guidanceMr.ifBlank { plan.guidanceEn } else plan.guidanceEn,
-                    req = req,
-                    s = s,
-                    mr = mr,
-                    onTurnOffStepFree = { vm.setStepFree(false) },
-                    onClearBudget = { vm.setBudget(null) },
-                    onClearMaxWalk = { vm.setMaxWalk(null) },
-                    onResetFilters = {
-                        vm.setPreferLessCrowding(false)
-                        vm.updateRequest {
-                            it.copy(
-                                wheelchairRequired = false,
-                                preferLessCrowding = false,
-                                maxFareInr = null,
-                                maxWalkMeters = null,
-                                allowedModes = setOf(
-                                    TransitMode.BUS,
-                                    TransitMode.WALK,
-                                    TransitMode.AUTO_RICKSHAW
-                                )
+        }
+
+        // 8. Sticky Bottom Action Bar (Crisp white bar + solid Obsidian 54dp Start Trip CTA)
+        Surface(
+            color = Color.White,
+            shadowElevation = 14.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Button(
+                        onClick = vm::startSelectedTrip,
+                        enabled = selected != null,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TransitColors.Obsidian,
+                            contentColor = Color.White,
+                            disabledContainerColor = TransitColors.Obsidian.copy(alpha = 0.30f),
+                            disabledContentColor = Color.White.copy(alpha = 0.85f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                    ) {
+                        Text(
+                            text = s.startTrip,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.15).sp
                             )
-                        }
+                        )
                     }
-                )
+                }
             }
         }
     }
 
-    if (showTime) {
+    if (showTimeDialog) {
         TimeDialog(
             s = s,
             currentMinutes = req.timeMinutesOfDay,
             currentMode = req.timeMode,
             onApply = { mode, minutes ->
                 vm.updateRequest { it.copy(timeMode = mode, timeMinutesOfDay = minutes) }
-                showTime = false
+                showTimeDialog = false
             },
-            onDismiss = { showTime = false }
+            onDismiss = { showTimeDialog = false }
         )
     }
 }
 
 @Composable
-private fun UnifiedSearchBar(
-    query: String,
-    hint: String,
-    planning: Boolean,
-    isListening: Boolean,
-    clearDesc: String,
-    micDesc: String,
-    goDesc: String,
-    onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onMicClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(1.dp, TransitColors.Border),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(start = 12.dp, end = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Default.Search,
-                contentDescription = null,
-                tint = TransitColors.Muted,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = hint,
-                        fontSize = 14.sp,
-                        color = TransitColors.Subtle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = TextStyle(
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TransitColors.Ink
-                    ),
-                    cursorBrush = SolidColor(TransitColors.Teal),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics { contentDescription = hint }
-                )
-            }
-
-            if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = { onQueryChange("") },
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = clearDesc,
-                        tint = TransitColors.Muted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            // Clean transparent Mic button (48dp touch target)
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onMicClick)
-                    .semantics { contentDescription = micDesc },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    TransitIcons.Mic,
-                    contentDescription = null,
-                    tint = if (isListening) TransitColors.Dest else TransitColors.Ink,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-
-            // Solid #0F766E Go submit icon button (38dp visual inside 48dp touch target)
-            val canGo = !planning && query.isNotBlank()
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(enabled = canGo, role = Role.Button, onClick = onSubmit)
-                    .semantics { contentDescription = goDesc },
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (canGo || planning) TransitColors.Teal else TransitColors.Teal.copy(alpha = 0.35f),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (planning) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        } else {
-                            Icon(
-                                ArrowForwardGlyph,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OriginDestinationCapsule(
+private fun CompactRouteSummary(
     st: TransitUiState,
     s: Strings,
     lang: AppLanguage,
     editing: Boolean,
-    hubForOrigin: Boolean,
+    onBack: () -> Unit,
     onTapOrigin: () -> Unit,
     onTapDest: () -> Unit,
     onCloseEdit: () -> Unit,
@@ -1200,79 +2308,87 @@ private fun OriginDestinationCapsule(
     onSelectHub: (String) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(1.dp, TransitColors.Border),
+        shape = RoundedCornerShape(16.dp),
+        color = SoftSurface,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
-            // Compact ~72dp summary row (always visible)
             Row(
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Vertical connector: green dot -> thin line -> red dot
+                IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = s.back,
+                        tint = TransitColors.Obsidian
+                    )
+                }
+
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(end = 12.dp)
+                    modifier = Modifier.padding(end = 10.dp)
                 ) {
                     Box(
-                        Modifier
-                            .size(8.dp)
+                        modifier = Modifier
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(TransitColors.Origin)
                     )
                     Box(
-                        Modifier
+                        modifier = Modifier
                             .width(1.5.dp)
-                            .height(22.dp)
+                            .height(18.dp)
                             .background(HandleColor)
                     )
                     Box(
-                        Modifier
-                            .size(8.dp)
+                        modifier = Modifier
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(TransitColors.Dest)
                     )
                 }
 
-                // Origin + Destination clickable rows separated by 0.5dp hairline
                 Column(Modifier.weight(1f)) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(30.dp)
                             .clickable(role = Role.Button, onClick = onTapOrigin)
-                            .semantics { contentDescription = "${s.origin}: ${st.originText}" },
+                            .semantics { contentDescription = "${s.pickupLabel}: ${st.originText}" },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = st.originText.ifBlank { s.origin },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (st.originText.isBlank()) TransitColors.Subtle else TransitColors.Ink,
+                            text = st.originText.ifBlank { s.pickupLabel },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = TransitColors.Muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
+                    HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(36.dp)
+                            .height(32.dp)
                             .clickable(role = Role.Button, onClick = onTapDest)
-                            .semantics { contentDescription = "${s.destination}: ${st.destinationText}" },
+                            .semantics { contentDescription = "${s.dropLabel}: ${st.destinationText}" },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = st.destinationText.ifBlank { s.destination },
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (st.destinationText.isBlank()) TransitColors.Subtle else TransitColors.Ink,
+                            text = st.destinationText.ifBlank { s.dropLabel },
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.15).sp
+                            ),
+                            color = TransitColors.Obsidian,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -1280,32 +2396,34 @@ private fun OriginDestinationCapsule(
                     }
                 }
 
-                // Swap button (48dp)
-                IconButton(onClick = onSwap, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = onSwap, modifier = Modifier.size(44.dp)) {
                     Icon(
-                        TransitIcons.Swap,
+                        imageVector = TransitIcons.Swap,
                         contentDescription = s.swap,
-                        tint = TransitColors.Muted,
-                        modifier = Modifier.size(20.dp)
+                        tint = TransitColors.Teal,
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
 
-            // Expandable inline editor with autocomplete + map pick + quick hub pills
             AnimatedVisibility(
                 visible = editing,
-                enter = expandVertically(spring(0.85f, 450f)) + fadeIn(),
-                exit = shrinkVertically(spring(0.85f, 450f)) + fadeOut()
+                enter = expandVertically(
+                    spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                ) + fadeIn(tween(180)),
+                exit = shrinkVertically(
+                    spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                ) + fadeOut(tween(140))
             ) {
                 Column(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
+                    HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
                     PlaceField(
-                        label = s.origin,
+                        label = s.pickupLabel,
                         text = st.originText,
                         onText = onOriginText,
                         suggestions = st.originSuggestions,
@@ -1317,7 +2435,7 @@ private fun OriginDestinationCapsule(
                         onFocus = onFocusOrigin
                     )
                     PlaceField(
-                        label = s.destination,
+                        label = s.dropLabel,
                         text = st.destinationText,
                         onText = onDestText,
                         suggestions = st.destinationSuggestions,
@@ -1328,41 +2446,34 @@ private fun OriginDestinationCapsule(
                         pickDesc = s.pickOnMap,
                         onFocus = onFocusDest
                     )
-                    // Quick hub pills
                     Row(
-                        Modifier
+                        modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         s.hubs.forEach { (key, label) ->
                             Surface(
                                 onClick = { onSelectHub(key) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = TransitColors.SurfaceSubtle,
-                                border = BorderStroke(1.dp, TransitColors.Border),
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White,
                                 modifier = Modifier.height(34.dp)
                             ) {
                                 Box(
-                                    Modifier.padding(horizontal = 10.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = label,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = TransitColors.Ink
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TransitColors.Obsidian
                                     )
                                 }
                             }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = onCloseEdit,
-                            modifier = Modifier.heightIn(min = 40.dp)
-                        ) {
+                        TextButton(onClick = onCloseEdit) {
                             Text(s.close, color = TransitColors.Teal, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -1373,62 +2484,307 @@ private fun OriginDestinationCapsule(
 }
 
 @Composable
-private fun ControlPill(
-    label: String,
-    selected: Boolean,
-    accent: Boolean = false,
-    desc: String = label,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    onClick: () -> Unit
+private fun ObjectiveSegmentedBar(
+    selected: RouteObjective,
+    cheapestLabel: String,
+    comfortableLabel: String,
+    fastestLabel: String,
+    onSelect: (RouteObjective) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val bg by animateColorAsState(
-        targetValue = when {
-            selected && !accent -> TransitColors.Ink
-            accent -> SelectedCardTint
-            else -> TransitColors.Card
-        },
-        label = "pillBg"
-    )
-    val borderColor = when {
-        selected && !accent -> TransitColors.Ink
-        accent -> TransitColors.Teal
-        else -> TransitColors.Border
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = PillTrackBg,
+        modifier = modifier.height(44.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            SegmentedTabItem(
+                label = cheapestLabel,
+                active = selected == RouteObjective.CHEAPEST,
+                onClick = { onSelect(RouteObjective.CHEAPEST) },
+                modifier = Modifier.weight(1f)
+            )
+            SegmentedTabItem(
+                label = comfortableLabel,
+                active = selected == RouteObjective.LEAST_WALKING,
+                onClick = { onSelect(RouteObjective.LEAST_WALKING) },
+                modifier = Modifier.weight(1f)
+            )
+            SegmentedTabItem(
+                label = fastestLabel,
+                active = selected == RouteObjective.FASTEST,
+                onClick = { onSelect(RouteObjective.FASTEST) },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
-    val textColor = when {
-        selected && !accent -> Color.White
-        accent -> TransitColors.Teal
-        else -> TransitColors.Ink
+}
+
+@Composable
+private fun SegmentedTabItem(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(11.dp),
+        color = if (active) Color.White else Color.Transparent,
+        shadowElevation = if (active) 2.dp else 0.dp,
+        modifier = modifier
+            .fillMaxHeight()
+            .semantics {
+                this.selected = active
+                contentDescription = label
+            }
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 6.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                    letterSpacing = (-0.1).sp
+                ),
+                color = if (active) TransitColors.Obsidian else TransitColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModernRideOptionRow(
+    journey: Journey,
+    s: Strings,
+    mr: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    val ui = remember(journey, mr, s) {
+        val hasBus = journey.legs.any { it is JourneyLeg.BusLeg }
+        val hasAuto = journey.legs.any { it is JourneyLeg.AutoLeg }
+        val busNumbers = journey.legs.filterIsInstance<JourneyLeg.BusLeg>().map { it.routeNumber }.distinct()
+
+        val icon: ImageVector
+        val circleBg: Color
+        val iconTint: Color
+        val title: String
+
+        when {
+            hasBus && hasAuto -> {
+                icon = TransitIcons.Bus
+                circleBg = TransitColors.OlaLimeSoft
+                iconTint = TransitColors.TealDark
+                val busStr = if (busNumbers.isNotEmpty()) {
+                    if (mr) "बस ${busNumbers.joinToString("+")}" else "Bus ${busNumbers.joinToString("+")}"
+                } else s.bus
+                title = "$busStr + ${if (mr) "ऑटो" else "Auto"}"
+            }
+            hasBus -> {
+                icon = TransitIcons.Bus
+                circleBg = TransitColors.TealTint
+                iconTint = TransitColors.Teal
+                title = if (busNumbers.isNotEmpty()) {
+                    if (mr) "बस ${busNumbers.joinToString(" → ")}" else "Bus ${busNumbers.joinToString(" → ")}"
+                } else s.bus
+            }
+            hasAuto -> {
+                icon = TransitIcons.Auto
+                circleBg = TransitColors.AutoTint
+                iconTint = TransitColors.Auto
+                title = s.autoEst
+            }
+            else -> {
+                icon = TransitIcons.Walk
+                circleBg = TransitColors.WalkTint
+                iconTint = TransitColors.Walk
+                title = s.walk
+            }
+        }
+
+        val transferText = if (journey.transfers == 0) {
+            if (mr) "थेट" else "Direct"
+        } else {
+            s.transferCount(journey.transfers)
+        }
+        val walkText = if (mr) "${journey.totalWalkMeters}मी चालणे" else "${journey.totalWalkMeters}m walk"
+        val basisSuffix = when {
+            journey.usesAutoEstimate -> " · ${s.autoEstFare}"
+            journey.fareCertainty == CertaintyLevel.OFFICIAL_BAND_ESTIMATE -> ""
+            else -> ""
+        }
+        val subtitle = "$transferText · $walkText$basisSuffix"
+        val etaWindow = "${formatMinutesOfDay(journey.departMinutes)} – ${formatMinutesOfDay(journey.arriveMinutes)}"
+        val fareText = if (journey.fareMinInr == journey.fareMaxInr) "₹${journey.fareMinInr}"
+        else "₹${journey.fareMinInr}–${journey.fareMaxInr}"
+        val durationText = s.minutes(journey.totalDurationMinutes)
+        val accessNote = when (journey.accessibilityStatus) {
+            AccessibilityStatus.CONFIRMED -> null
+            AccessibilityStatus.NOT_ACCESSIBLE -> if (mr) s.accessNo else "Not step-free"
+            AccessibilityStatus.UNKNOWN -> if (mr) s.accessUnverified else "Step-free unverified"
+        }
+
+        RideOptionUi(
+            icon = icon,
+            circleBg = circleBg,
+            iconTint = iconTint,
+            title = title,
+            etaWindow = etaWindow,
+            subtitle = subtitle,
+            fareText = fareText,
+            durationText = durationText,
+            accessNote = accessNote
+        )
     }
 
-    Box(
+    val rowBg by animateColorAsState(
+        targetValue = if (selected) SelectedRowTint else Color.White,
+        animationSpec = tween(160),
+        label = "rideRowBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) TransitColors.Teal else DividerSubtle,
+        animationSpec = tween(160),
+        label = "rideRowBorder"
+    )
+
+    Surface(
+        onClick = onSelect,
+        shape = RoundedCornerShape(16.dp),
+        color = rowBg,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = desc
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${ui.title}. ${ui.fareText}, ${ui.durationText}. ${ui.etaWindow}. ${ui.subtitle}."
                 this.selected = selected
-            },
-        contentAlignment = Alignment.Center
+            }
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = bg,
-            border = BorderStroke(1.dp, borderColor),
-            modifier = Modifier.height(34.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                Modifier.padding(horizontal = 11.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (leadingIcon != null) leadingIcon()
+                // 44dp tinted circle mode icon
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(ui.circleBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = ui.icon,
+                        contentDescription = null,
+                        tint = ui.iconTint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // Middle: Bold title + ETA + compact 1-line subtitle
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = ui.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.2).sp
+                            ),
+                            color = TransitColors.Obsidian,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = ui.etaWindow,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = TransitColors.Muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = ui.subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = TransitColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Right: Bold tabular Fare + Duration
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = ui.fareText,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.3).sp
+                        ),
+                        color = TransitColors.Obsidian,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = ui.durationText,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = if (selected) TransitColors.TealDark else TransitColors.Muted,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            // Optional contextual info (group fare, event advisories, accessibility note)
+            if (journey.partySize > 1) {
+                GroupTravelSummary(journey, mr)
+            }
+            if (journey.crowdAdvisories.isNotEmpty()) {
+                RouteContextSummary(journey, mr, showSources = false)
+            }
+            if (selected && ui.accessNote != null) {
                 Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = textColor,
+                    text = ui.accessNote,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = TransitColors.Subtle,
                     maxLines = 1,
-                    style = TextStyle(fontFeatureSettings = "tnum")
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1436,51 +2792,99 @@ private fun ControlPill(
 }
 
 @Composable
+private fun ExternalRidePill(
+    label: String,
+    desc: String,
+    icon: ImageVector,
+    containerColor: Color,
+    iconTint: Color,
+    textColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        modifier = modifier
+            .height(44.dp)
+            .semantics { contentDescription = desc }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = textColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+// =========================================================================
+// SHARED HELPER COMPONENTS (Filters, Empty States, Dialogs, Banners)
+// =========================================================================
+
+@Composable
 private fun FilterSectionLabel(text: String) {
     Text(
-        text = text.uppercase(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
+        text = text,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
         color = TransitColors.Muted
     )
 }
 
 @Composable
-private fun FilterOptionPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
+private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) TransitColors.Obsidian else Color.White,
+        border = if (selected) null else BorderStroke(1.dp, DividerSubtle),
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected },
-        contentAlignment = Alignment.Center
+            .heightIn(min = 38.dp)
+            .semantics { this.selected = selected }
     ) {
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = if (selected) TransitColors.Teal else TransitColors.SurfaceSubtle,
-            border = BorderStroke(1.dp, if (selected) TransitColors.Teal else TransitColors.Border),
-            modifier = Modifier.heightIn(min = 38.dp)
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Row(
-                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (selected) {
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-                Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (selected) Color.White else TransitColors.Ink
+            if (selected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = TransitColors.OlaLime,
+                    modifier = Modifier.size(14.dp)
                 )
             }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                ),
+                color = if (selected) Color.White else TransitColors.Obsidian
+            )
         }
     }
 }
@@ -1489,12 +2893,11 @@ private fun FilterOptionPill(label: String, selected: Boolean, onClick: () -> Un
 private fun CalmAmberBanner(text: String) {
     Surface(
         color = TransitColors.Warn,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1502,14 +2905,46 @@ private fun CalmAmberBanner(text: String) {
                 Icons.Default.Warning,
                 contentDescription = null,
                 tint = TransitColors.WarnInk,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
             Text(
                 text = text,
-                color = TransitColors.WarnInk,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                style = MaterialTheme.typography.bodySmall,
+                color = TransitColors.WarnInk
             )
+        }
+    }
+}
+
+@Composable
+private fun ClarificationCard(
+    s: Strings,
+    lang: AppLanguage,
+    originCandidates: List<Place>,
+    destinationCandidates: List<Place>,
+    onPickOrigin: (Place) -> Unit,
+    onPickDest: (Place) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = SoftSurface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = s.clarify,
+                style = MaterialTheme.typography.titleSmall,
+                color = TransitColors.Obsidian
+            )
+            if (originCandidates.isNotEmpty()) {
+                CandidateRow(s.pickupLabel, originCandidates, lang, onPickOrigin)
+            }
+            if (destinationCandidates.isNotEmpty()) {
+                CandidateRow(s.dropLabel, destinationCandidates, lang, onPickDest)
+            }
         }
     }
 }
@@ -1517,24 +2952,29 @@ private fun CalmAmberBanner(text: String) {
 @Composable
 private fun CandidateRow(label: String, places: List<Place>, lang: AppLanguage, onPick: (Place) -> Unit) {
     Row(
-        Modifier.horizontalScroll(rememberScrollState()),
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("$label:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = TransitColors.Muted)
+        Text(
+            text = "$label:",
+            style = MaterialTheme.typography.labelMedium,
+            color = TransitColors.Muted
+        )
         places.forEach { p ->
             Surface(
                 onClick = { onPick(p) },
-                shape = RoundedCornerShape(8.dp),
-                color = SelectedCardTint,
-                border = BorderStroke(1.dp, TransitColors.Teal),
+                shape = RoundedCornerShape(10.dp),
+                color = TransitColors.TealTint,
                 modifier = Modifier.heightIn(min = 36.dp)
             ) {
-                Box(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
                         text = p.displayName(lang),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
                         color = TransitColors.TealDark
                     )
                 }
@@ -1561,14 +3001,16 @@ private fun PlaceField(
             OutlinedTextField(
                 value = text,
                 onValueChange = onText,
-                label = { Text(label, fontSize = 12.sp) },
+                label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = Color.White,
+                    unfocusedContainerColor = Color.White,
                     focusedBorderColor = TransitColors.Teal,
                     unfocusedBorderColor = TransitColors.Border,
                     focusedLabelColor = TransitColors.Teal
                 ),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)
@@ -1587,16 +3029,156 @@ private fun PlaceField(
         suggestions.forEach { p ->
             Text(
                 text = p.displayName(lang),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = TransitColors.Obsidian,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
                     .clickable(role = Role.Button) { onSelect(p) }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = TransitColors.Ink
+                    .padding(horizontal = 10.dp, vertical = 10.dp)
             )
-            HorizontalDivider(thickness = 0.5.dp, color = HairlineColor)
+            HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+        }
+    }
+}
+
+@Composable
+private fun HonestEmptyStateCard(
+    reason: NoJourneyReason,
+    guidance: String,
+    req: JourneyRequest,
+    s: Strings,
+    mr: Boolean,
+    onCallHelpline: () -> Unit,
+    onTurnOffStepFree: () -> Unit,
+    onClearBudget: () -> Unit,
+    onClearMaxWalk: () -> Unit,
+    onResetFilters: () -> Unit
+) {
+    val isStepFreeBlock = reason == NoJourneyReason.NO_VERIFIED_STEP_FREE
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SoftSurface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = s.noJourney,
+                style = MaterialTheme.typography.titleMedium,
+                color = TransitColors.Obsidian
+            )
+            if (guidance.isNotBlank()) {
+                Text(
+                    text = guidance,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = TransitColors.Muted
+                )
+            }
+
+            Surface(
+                onClick = onCallHelpline,
+                shape = RoundedCornerShape(12.dp),
+                color = if (isStepFreeBlock) TransitColors.Warn else Color.White,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 46.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = TransitIcons.Phone,
+                        contentDescription = null,
+                        tint = if (isStepFreeBlock) TransitColors.WarnInk else TransitColors.Teal,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = "${s.helpline}: ${s.helplineNumber}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                        color = if (isStepFreeBlock) TransitColors.WarnInk else TransitColors.Obsidian,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (mr) "कॉल करा" else "Call",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isStepFreeBlock) TransitColors.WarnInk else TransitColors.Teal
+                    )
+                }
+            }
+
+            when {
+                isStepFreeBlock && req.wheelchairRequired -> {
+                    OutlinedButton(
+                        onClick = onTurnOffStepFree,
+                        border = BorderStroke(1.dp, TransitColors.Teal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                    ) {
+                        Text(s.turnOffStepFree, color = TransitColors.Teal, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                reason == NoJourneyReason.EXCEEDS_BUDGET && req.maxFareInr != null -> {
+                    OutlinedButton(
+                        onClick = onClearBudget,
+                        border = BorderStroke(1.dp, TransitColors.Teal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                    ) {
+                        Text(
+                            text = if (mr) "बजेट मर्यादा काढा" else "Clear budget limit",
+                            color = TransitColors.Teal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                reason == NoJourneyReason.EXCEEDS_WALK_LIMIT && req.maxWalkMeters != null -> {
+                    OutlinedButton(
+                        onClick = onClearMaxWalk,
+                        border = BorderStroke(1.dp, TransitColors.Teal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                    ) {
+                        Text(
+                            text = if (mr) "चालण्याची मर्यादा काढा" else "Clear walk limit",
+                            color = TransitColors.Teal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                req.wheelchairRequired || req.preferLessCrowding || req.maxFareInr != null ||
+                    req.maxWalkMeters != null || req.allowedModes.size < 3 -> {
+                    OutlinedButton(
+                        onClick = onResetFilters,
+                        border = BorderStroke(1.dp, TransitColors.Teal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                    ) {
+                        Text(
+                            text = if (mr) "फिल्टर रीसेट करा" else "Reset filters",
+                            color = TransitColors.Teal,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1618,48 +3200,56 @@ private fun TimeDialog(
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = TransitColors.Card,
+        containerColor = Color.White,
         title = {
-            Text(s.pickTime, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TransitColors.Ink)
+            Text(
+                text = s.pickTime,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TransitColors.Obsidian
+            )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Depart / Arrive segmented toggle
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = PillTrackBg,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(TransitColors.SurfaceSubtle)
-                        .border(1.dp, TransitColors.Border, RoundedCornerShape(10.dp))
-                        .padding(3.dp)
+                        .height(44.dp)
                 ) {
-                    listOf(TimeMode.DEPART_AT to s.departAt, TimeMode.ARRIVE_BY to s.arriveBy).forEach { (m, label) ->
-                        val active = mode == m
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (active) TransitColors.Ink else Color.Transparent)
-                                .clickable(role = Role.Tab) { mode = m }
-                                .semantics { selected = active },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (active) Color.White else TransitColors.Ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 6.dp)
-                            )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(3.dp)
+                    ) {
+                        listOf(TimeMode.DEPART_AT to s.departAt, TimeMode.ARRIVE_BY to s.arriveBy).forEach { (m, label) ->
+                            val active = mode == m
+                            Surface(
+                                onClick = { mode = m },
+                                shape = RoundedCornerShape(9.dp),
+                                color = if (active) Color.White else Color.Transparent,
+                                shadowElevation = if (active) 2.dp else 0.dp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .semantics { selected = active }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (active) TransitColors.Obsidian else TransitColors.Muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // Quick time presets
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1667,28 +3257,26 @@ private fun TimeDialog(
                     PresetTimeMinutes.forEach { m ->
                         Surface(
                             onClick = { onApply(mode, m) },
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (m == currentMinutes) SelectedCardTint else TransitColors.SurfaceSubtle,
-                            border = BorderStroke(
-                                1.dp,
-                                if (m == currentMinutes) TransitColors.Teal else TransitColors.Border
-                            ),
+                            shape = RoundedCornerShape(9.dp),
+                            color = if (m == currentMinutes) TransitColors.Obsidian else PillTrackBg,
                             modifier = Modifier.height(34.dp)
                         ) {
                             Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "%02d:%02d".format(m / 60, m % 60),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TransitColors.Ink,
-                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (m == currentMinutes) Color.White else TransitColors.Obsidian
                                 )
                             }
                         }
                     }
                 }
 
-                Text(s.customTime, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = TransitColors.Muted)
+                Text(
+                    text = s.customTime,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TransitColors.Muted
+                )
                 TimeInput(state = state)
             }
         },
@@ -1709,387 +3297,4 @@ private fun TimeDialog(
             }
         }
     )
-}
-
-@Composable
-private fun JourneyCard(
-    j: Journey,
-    s: Strings,
-    mr: Boolean,
-    selected: Boolean,
-    onClickCard: () -> Unit,
-    onDetail: () -> Unit
-) {
-    val badgeText = (if (mr) j.badgeLabelMr else j.badgeLabelEn).uppercase()
-    val timeWindow = "${s.est} ${formatMinutesOfDay(j.departMinutes)} → ${formatMinutesOfDay(j.arriveMinutes)}"
-    val fareShort = compactFareMeta(j, s, mr)
-    val transferText = if (j.transfers == 0) {
-        if (mr) "थेट" else "Direct"
-    } else {
-        s.transferCount(j.transfers)
-    }
-    val walkText = if (mr) "${j.totalWalkMeters}मी चालणे" else "${j.totalWalkMeters}m walk"
-    val metaLine = "$fareShort · $transferText · $walkText"
-    val accessNote = when (j.accessibilityStatus) {
-        AccessibilityStatus.CONFIRMED -> null
-        AccessibilityStatus.NOT_ACCESSIBLE -> if (mr) s.accessNo else "Step-free: not accessible"
-        AccessibilityStatus.UNKNOWN -> if (mr) s.accessUnverified else "Step-free: unverified"
-    }
-    val spokenSummary = j.legs.joinToString(", ") { leg ->
-        when (leg) {
-            is JourneyLeg.WalkLeg -> "${s.walk} ${s.minutes(leg.durationMinutes)}"
-            is JourneyLeg.BusLeg -> s.busLabel(leg.routeNumber)
-            is JourneyLeg.AutoLeg -> "${s.autoEst} ${s.minutes(leg.durationMinutes)}"
-        }
-    }
-
-    val cardBg by animateColorAsState(
-        targetValue = if (selected) SelectedCardTint else TransitColors.Card,
-        label = "cardBg"
-    )
-
-    Surface(
-        onClick = onClickCard,
-        shape = RoundedCornerShape(14.dp),
-        color = cardBg,
-        border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) TransitColors.Teal else TransitColors.Border
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$badgeText. $timeWindow, ${s.minutes(j.totalDurationMinutes)}. $spokenSummary. $metaLine. ${accessNote ?: s.accessConfirmed}"
-                this.selected = selected
-            }
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            // Row 1: Primary Scan Line (Time Window + inline uppercase badge | Macro Duration)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = timeWindow,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TransitColors.Ink,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (badgeText.isNotBlank()) {
-                        Text(
-                            text = badgeText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.4.sp,
-                            color = TransitColors.Teal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TransitColors.Ink
-                            )
-                        ) {
-                            append("${j.totalDurationMinutes}")
-                        }
-                        withStyle(
-                            SpanStyle(
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = TransitColors.Muted
-                            )
-                        ) {
-                            append(" ${s.min}")
-                        }
-                    },
-                    style = TextStyle(fontFeatureSettings = "tnum")
-                )
-            }
-
-            // Row 2: Compact Signage Pill Chain (vehicles ONLY get solid pills; walk is plain!)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .clearAndSetSemantics {},
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                j.legs.forEachIndexed { idx, leg ->
-                    if (idx > 0) {
-                        Text(
-                            text = "›",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = OfflineDotColor
-                        )
-                    }
-                    when (leg) {
-                        is JourneyLeg.BusLeg -> {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = TransitColors.Teal
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        TransitIcons.Bus,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = s.busLabel(leg.routeNumber),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White,
-                                        style = TextStyle(fontFeatureSettings = "tnum")
-                                    )
-                                }
-                            }
-                        }
-
-                        is JourneyLeg.AutoLeg -> {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = TransitColors.AutoTint,
-                                border = BorderStroke(1.dp, TransitColors.Auto)
-                            ) {
-                                Row(
-                                    Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        TransitIcons.Auto,
-                                        contentDescription = null,
-                                        tint = TransitColors.WarnInk,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Text(
-                                        text = s.autoEstFare,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TransitColors.WarnInk
-                                    )
-                                }
-                            }
-                        }
-
-                        is JourneyLeg.WalkLeg -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Icon(
-                                    TransitIcons.Walk,
-                                    contentDescription = null,
-                                    tint = TransitColors.Muted,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = if (mr) "${leg.durationMinutes}मि" else "${leg.durationMinutes}m",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TransitColors.Muted,
-                                    style = TextStyle(fontFeatureSettings = "tnum")
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            GroupTravelSummary(j, mr)
-            RouteContextSummary(j, mr, showSources = false)
-
-            // Row 3: Quiet Metadata Footer + Steps Action
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = metaLine,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = TransitColors.Muted,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (accessNote != null) {
-                        Text(
-                            text = accessNote,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = TransitColors.Subtle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClick = onDetail)
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (mr) "टप्पे →" else "Steps →",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TransitColors.Teal
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun compactFareMeta(j: Journey, s: Strings, mr: Boolean): String {
-    val amount = if (j.fareMinInr == j.fareMaxInr) "₹${j.fareMinInr}" else "₹${j.fareMinInr}–${j.fareMaxInr}"
-    val basis = when {
-        j.usesAutoEstimate -> s.autoEstFare
-        j.fareCertainty == CertaintyLevel.OFFICIAL_BAND_ESTIMATE -> if (mr) "अधिकृत स्लॅब" else "Official slab"
-        j.hasEstimatedFare -> s.est
-        else -> ""
-    }
-    return if (basis.isEmpty()) amount else "$amount · $basis"
-}
-
-@Composable
-private fun HonestEmptyStateCard(
-    reason: NoJourneyReason,
-    guidance: String,
-    req: com.logix.transit.domain.JourneyRequest,
-    s: Strings,
-    mr: Boolean,
-    onTurnOffStepFree: () -> Unit,
-    onClearBudget: () -> Unit,
-    onClearMaxWalk: () -> Unit,
-    onResetFilters: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(1.dp, TransitColors.Border),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = s.noJourney,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = TransitColors.Ink
-            )
-            if (guidance.isNotBlank()) {
-                Text(
-                    text = guidance,
-                    fontSize = 13.sp,
-                    color = TransitColors.Muted
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (reason == NoJourneyReason.NO_VERIFIED_STEP_FREE) TransitColors.Warn else TransitColors.SurfaceSubtle,
-                border = BorderStroke(
-                    1.dp,
-                    if (reason == NoJourneyReason.NO_VERIFIED_STEP_FREE) TransitColors.Auto.copy(alpha = 0.5f) else TransitColors.Border
-                )
-            ) {
-                Text(
-                    text = "${s.helpline}: ${s.helplineNumber}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (reason == NoJourneyReason.NO_VERIFIED_STEP_FREE) TransitColors.WarnInk else TransitColors.Ink,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                )
-            }
-
-            when {
-                reason == NoJourneyReason.NO_VERIFIED_STEP_FREE && req.wheelchairRequired -> {
-                    OutlinedButton(
-                        onClick = onTurnOffStepFree,
-                        border = BorderStroke(1.dp, TransitColors.Teal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(s.turnOffStepFree, color = TransitColors.Teal, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-
-                reason == NoJourneyReason.EXCEEDS_BUDGET && req.maxFareInr != null -> {
-                    OutlinedButton(
-                        onClick = onClearBudget,
-                        border = BorderStroke(1.dp, TransitColors.Teal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            if (mr) "बजेट मर्यादा काढा" else "Clear budget",
-                            color = TransitColors.Teal,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                reason == NoJourneyReason.EXCEEDS_WALK_LIMIT && req.maxWalkMeters != null -> {
-                    OutlinedButton(
-                        onClick = onClearMaxWalk,
-                        border = BorderStroke(1.dp, TransitColors.Teal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            if (mr) "चालण्याची मर्यादा काढा" else "Clear walk limit",
-                            color = TransitColors.Teal,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                req.wheelchairRequired || req.preferLessCrowding || req.maxFareInr != null || req.maxWalkMeters != null || req.allowedModes.size < 3 -> {
-                    OutlinedButton(
-                        onClick = onResetFilters,
-                        border = BorderStroke(1.dp, TransitColors.Teal),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            if (mr) "फिल्टर रीसेट करा" else "Reset filters",
-                            color = TransitColors.Teal,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-    }
 }

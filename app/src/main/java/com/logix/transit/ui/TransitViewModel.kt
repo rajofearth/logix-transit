@@ -7,6 +7,8 @@ import com.logix.transit.ai.ApiKeyStore
 import com.logix.transit.ai.GeminiTransitService
 import com.logix.transit.data.PlaceIndex
 import com.logix.transit.data.TransitRepository
+import com.logix.transit.data.UserProfile
+import com.logix.transit.data.UserSessionStore
 import com.logix.transit.domain.AiExplanation
 import com.logix.transit.domain.AiParseResult
 import com.logix.transit.domain.AppLanguage
@@ -33,6 +35,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class PickTarget { NONE, ORIGIN, DESTINATION }
+enum class AppPage { LOGIN, HOME, PROFILE }
+enum class HomeFlowStep { SEARCH, OPTIONS, ACTIVE_TRIP }
 
 data class TransitUiState(
     val loading: Boolean = true,
@@ -58,7 +62,11 @@ data class TransitUiState(
     val hasApiKey: Boolean = false,
     val is3dEnabled: Boolean = false,
     val recenterTick: Int = 0,
-    val pickTarget: PickTarget = PickTarget.NONE
+    val pickTarget: PickTarget = PickTarget.NONE,
+    val page: AppPage = AppPage.LOGIN,
+    val flowStep: HomeFlowStep = HomeFlowStep.SEARCH,
+    val userProfile: UserProfile = UserProfile(),
+    val showFlightCard: Boolean = false
 )
 
 class TransitViewModel(app: Application) : AndroidViewModel(app) {
@@ -67,6 +75,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
 
     val speech = SpeechController(app)
     private val keyStore = ApiKeyStore(app)
+    private val sessionStore = UserSessionStore(app)
     private val gemini = GeminiTransitService { keyStore.getApiKey() }
 
     private var index: PlaceIndex? = null
@@ -84,17 +93,30 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val (ds, hasKey) = withContext(Dispatchers.IO) {
-                TransitRepository.loadFromAssets(getApplication()) to keyStore.hasApiKey()
+            val (ds, hasKey, savedProfile) = withContext(Dispatchers.IO) {
+                Triple(
+                    TransitRepository.loadFromAssets(getApplication()),
+                    keyStore.hasApiKey(),
+                    sessionStore.load()
+                )
             }
-            _state.update { it.copy(hasApiKey = hasKey) }
+            _state.update {
+                val activeProfile = if (it.userProfile.isLoggedIn) it.userProfile else savedProfile
+                it.copy(
+                    hasApiKey = hasKey,
+                    userProfile = activeProfile,
+                    page = if (activeProfile.isLoggedIn) AppPage.HOME else AppPage.LOGIN,
+                    flowStep = if (it.userProfile.isLoggedIn) it.flowStep else HomeFlowStep.SEARCH
+                )
+            }
             val loaded = withContext(Dispatchers.Default) {
                 val idx = PlaceIndex(ds.places, ds.stops)
                 LoadedTransit(
                     index = idx,
                     planner = JourneyPlanner(ds),
                     parser = LocalQueryParser(ds.places),
-                    origin = idx.resolveBest("Railway Station").firstOrNull(),
+                    origin = idx.findById(savedProfile.defaultOriginPlaceId)
+                        ?: idx.resolveBest("Railway Station").firstOrNull(),
                     destination = idx.resolveBest("Prozone Mall").firstOrNull()
                 )
             }
@@ -103,15 +125,19 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
             parser = loaded.parser
             val o = loaded.origin
             val d = loaded.destination
-            val req = JourneyRequest(
-                originPlaceId = o?.id, destinationPlaceId = d?.id,
-                originLabel = o?.nameEn ?: "", destinationLabel = d?.nameEn ?: "",
+            val req = _state.value.request.copy(
+                originPlaceId = o?.id,
+                destinationPlaceId = d?.id,
+                originLabel = o?.nameEn ?: "",
+                destinationLabel = d?.nameEn ?: "",
                 timeMinutesOfDay = 540,
                 objective = RouteObjective.CHEAPEST
             )
             _state.update {
                 it.copy(
-                    loading = false, dataset = ds, request = req,
+                    loading = false,
+                    dataset = ds,
+                    request = req,
                     originText = o?.displayName(req.language) ?: "",
                     destinationText = d?.displayName(req.language) ?: ""
                 )
@@ -177,7 +203,10 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(
                 request = it.request.copy(destinationPlaceId = p.id, destinationLabel = p.nameEn),
                 destinationText = p.displayName(it.request.language), destinationSuggestions = emptyList(),
-                destinationCandidates = emptyList(), pickTarget = PickTarget.NONE
+                destinationCandidates = emptyList(), pickTarget = PickTarget.NONE,
+                detailJourneyId = null,
+                flowStep = HomeFlowStep.OPTIONS,
+                showFlightCard = (p.id == "place_airport")
             )
         }
         replan()
@@ -233,12 +262,158 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     fun setBudget(v: Int?) = updateRequest { it.copy(maxFareInr = v) }
     fun setMaxWalk(v: Int?) = updateRequest { it.copy(maxWalkMeters = v) }
 
+    // ---------- Session / navigation / flow ----------
+    fun login(name: String, phone: String) {
+        val updated = sessionStore.login(name, phone)
+        _state.update {
+            it.copy(
+                userProfile = updated,
+                page = AppPage.HOME,
+                flowStep = HomeFlowStep.SEARCH
+            )
+        }
+    }
+
+    fun logout() {
+        speech.stopSpeaking()
+        speech.cancelListening()
+        val updated = sessionStore.logout()
+        _state.update {
+            it.copy(
+                userProfile = updated,
+                page = AppPage.LOGIN,
+                flowStep = HomeFlowStep.SEARCH,
+                detailJourneyId = null,
+                showFlightCard = false
+            )
+        }
+    }
+
+    fun openProfile() = _state.update { it.copy(page = AppPage.PROFILE) }
+
+    fun closeProfile() = _state.update { it.copy(page = AppPage.HOME) }
+
+    fun setAutoReadAloud(enabled: Boolean) {
+        val updated = sessionStore.updatePreferences(autoReadAloud = enabled)
+        _state.update { it.copy(userProfile = updated) }
+    }
+
+    fun setDefaultOrigin(place: Place) {
+        val updated = sessionStore.updatePreferences(defaultOriginPlaceId = place.id)
+        _state.update {
+            it.copy(
+                userProfile = updated,
+                request = it.request.copy(originPlaceId = place.id, originLabel = place.nameEn),
+                originText = place.displayName(it.request.language),
+                originSuggestions = emptyList(),
+                originCandidates = emptyList(),
+                pickTarget = PickTarget.NONE
+            )
+        }
+        replan()
+    }
+
+    fun setMyLocationAsOrigin() {
+        val idx = index ?: return
+        val place = idx.findById(_state.value.userProfile.defaultOriginPlaceId)
+            ?: idx.resolveBest("Railway Station").firstOrNull()
+            ?: return
+        selectOrigin(place)
+        recenter()
+    }
+
+    fun openDestinationFromQuickPick(query: String, highlightFlights: Boolean = false) {
+        val idx = index ?: return
+        val place = idx.findById(query)
+            ?: idx.resolveBest(query).firstOrNull()
+            ?: idx.search(query, 1).firstOrNull()
+            ?: return
+        _state.update {
+            it.copy(
+                request = it.request.copy(destinationPlaceId = place.id, destinationLabel = place.nameEn),
+                destinationText = place.displayName(it.request.language),
+                destinationSuggestions = emptyList(),
+                destinationCandidates = emptyList(),
+                pickTarget = PickTarget.NONE,
+                detailJourneyId = null,
+                page = AppPage.HOME,
+                flowStep = HomeFlowStep.OPTIONS,
+                showFlightCard = highlightFlights || place.id == "place_airport"
+            )
+        }
+        replan()
+    }
+
+    fun backToSearch() {
+        speech.stopSpeaking()
+        _state.update {
+            it.copy(
+                flowStep = HomeFlowStep.SEARCH,
+                detailJourneyId = null,
+                showFlightCard = false
+            )
+        }
+    }
+
+    fun showOptions() {
+        speech.stopSpeaking()
+        _state.update {
+            it.copy(
+                flowStep = HomeFlowStep.OPTIONS,
+                detailJourneyId = null
+            )
+        }
+    }
+
+    fun startSelectedTrip() {
+        val current = _state.value
+        val journeys = current.planResult?.journeys.orEmpty()
+        val journey = journeys.firstOrNull { it.id == current.selectedJourneyId }
+            ?: journeys.firstOrNull()
+            ?: return
+        _state.update {
+            it.copy(
+                selectedJourneyId = journey.id,
+                detailJourneyId = journey.id,
+                flowStep = HomeFlowStep.ACTIVE_TRIP
+            )
+        }
+        if (current.userProfile.autoReadAloud) {
+            speech.speakJourney(journey, lang)
+        }
+    }
+
+    fun endTrip() {
+        speech.stopSpeaking()
+        _state.update {
+            it.copy(
+                detailJourneyId = null,
+                flowStep = HomeFlowStep.OPTIONS
+            )
+        }
+    }
+
+    fun currentOriginPlace(): Place? = index?.findById(_state.value.request.originPlaceId)
+
+    fun currentDestinationPlace(): Place? = index?.findById(_state.value.request.destinationPlaceId)
+
     // ---------- Selection / map ----------
     fun selectJourney(id: String) = _state.update { it.copy(selectedJourneyId = id) }
-    fun openDetail(id: String) = _state.update { it.copy(selectedJourneyId = id, detailJourneyId = id) }
+    fun openDetail(id: String) = _state.update {
+        it.copy(
+            selectedJourneyId = id,
+            detailJourneyId = id,
+            flowStep = HomeFlowStep.ACTIVE_TRIP
+        )
+    }
     fun closeDetail() {
         speech.stopSpeaking()
-        _state.update { it.copy(detailJourneyId = null) }
+        _state.update {
+            it.copy(
+                detailJourneyId = null,
+                flowStep = HomeFlowStep.OPTIONS
+            )
+        }
     }
     fun toggle3d() = _state.update { it.copy(is3dEnabled = !it.is3dEnabled) }
     fun recenter() = _state.update { it.copy(recenterTick = it.recenterTick + 1) }
@@ -302,11 +477,15 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         val current = _state.value.request
         val merged = req.copy(language = l, partySize = current.partySize,
             travelDate = current.travelDate, preferLessCrowding = current.preferLessCrowding)
+        val hasDestination = merged.destinationPlaceId != null
         _state.update {
             it.copy(
                 request = merged,
                 originText = idx?.findById(merged.originPlaceId)?.displayName(l) ?: it.originText,
-                destinationText = idx?.findById(merged.destinationPlaceId)?.displayName(l) ?: it.destinationText
+                destinationText = idx?.findById(merged.destinationPlaceId)?.displayName(l) ?: it.destinationText,
+                detailJourneyId = if (hasDestination) null else it.detailJourneyId,
+                flowStep = if (hasDestination) HomeFlowStep.OPTIONS else it.flowStep,
+                showFlightCard = if (hasDestination) (merged.destinationPlaceId == "place_airport") else it.showFlightCard
             )
         }
         doPlan(explain = true)

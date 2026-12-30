@@ -292,8 +292,9 @@ private fun registerOverlays(s: Style) {
 
 private fun updateOverlays(s: Style, journeys: List<Journey>, selected: Journey?) {
     val unsel = journeys.filter { it.id != selected?.id }
-        .map { j -> lineOf(j.legs.flatMap { it.pathPoints }) }
-        .filter { (it.geometry() as? LineString)?.coordinates()?.size ?: 0 >= 2 }
+        .flatMap { j -> j.legs }
+        .filter { it.pathPoints.size >= 2 }
+        .map { leg -> lineOf(leg.pathPoints) }
     val bus = mutableListOf<Feature>()
     val walk = mutableListOf<Feature>()
     val auto = mutableListOf<Feature>()

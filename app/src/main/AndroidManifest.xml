@@ -12,6 +12,10 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <package android:name="com.olacabs.customer" />
+        <package android:name="com.ubercab" />
+        <package android:name="com.rapido.passenger" />
+        <package android:name="com.google.android.apps.maps" />
     </queries>
 
     <application

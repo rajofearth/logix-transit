@@ -51,6 +51,8 @@
         "CIDCO Bus Stand",
         "CIDCO Cannaught",
         "Connaught Place",
+        "Sidco",
+        "Sidco Bus Stand",
         "सिडको"
       ],
       "category": "transit_hub",
@@ -69,6 +71,10 @@
       "aliases": [
         "Prozone",
         "Prozone Mall",
+        "Frozen Mall",
+        "Frozen",
+        "Prozon Mall",
+        "Prozon",
         "API Corner",
         "प्रोझोन",
         "प्रोझोन मॉल"
@@ -92,6 +98,11 @@
         "Aurangabad Airport",
         "Chikalthana Airport",
         "IXU",
+        "Flight",
+        "Aeroplane",
+        "Airplane",
+        "Plane",
+        "विमान",
         "विमानतळ",
         "एअरपोर्ट"
       ],
@@ -296,6 +307,7 @@
         "Waluj",
         "Waluj MIDC",
         "Waluj Industrial Area",
+        "Walooj",
         "वाळूज",
         "वाळूज एमआयडीसी"
       ],

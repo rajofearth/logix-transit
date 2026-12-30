@@ -2,6 +2,8 @@ package com.logix.transit.domain
 
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -35,7 +37,22 @@ class JourneyPlanner(val dataset: TransitDataset) {
         private fun key(a: String, b: String) = "$a|$b"
     }
 
-    private class RouteData(val route: TransitRoute, val stops: List<Stop>, val cumMin: IntArray, val cumM: IntArray) {
+    private class PolylineProjection(
+        val segIndex: Int,
+        val t: Double,
+        val point: LatLon,
+        val distanceMeters: Double
+    ) {
+        val progress: Double get() = segIndex.toDouble() + t
+    }
+
+    private class RouteData(
+        val route: TransitRoute,
+        val stops: List<Stop>,
+        val cumMin: IntArray,
+        val cumM: IntArray,
+        val stopProjections: List<PolylineProjection>?
+    ) {
         val size: Int get() = stops.size
     }
 
@@ -84,7 +101,7 @@ class JourneyPlanner(val dataset: TransitDataset) {
             cumM[k] = cumM[k - 1] + m
             cumMin[k] = cumMin[k - 1] + mins
         }
-        RouteData(route, stops, cumMin, cumM)
+        RouteData(route, stops, cumMin, cumM, matchStopsMonotonically(route.polyline, stops))
     }
 
     /** stopId -> list of (routeIndex, stopIndexInRoute). */
@@ -444,6 +461,10 @@ class JourneyPlanner(val dataset: TransitDataset) {
         val mids = rd.stops.subList(s.i + 1, s.j)
         val extra = s.earliest - s.atStop
         val wait = s.dep.depMinutes - s.atStop
+        val fallbackPoints = rd.stops.subList(s.i, s.j + 1).map { it.point }
+        val slicedPath = rd.stopProjections?.let { projs ->
+            sliceBetweenProjections(route.polyline, board.point, alight.point, projs[s.i], projs[s.j], fallbackPoints)
+        } ?: sliceRoutePolyline(route.polyline, board.point, alight.point, fallbackPoints)
         return JourneyLeg.BusLeg(
             routeId = route.routeId,
             routeNumber = route.routeNumber,
@@ -474,41 +495,159 @@ class JourneyPlanner(val dataset: TransitDataset) {
             accessibilityStatus = combine(listOf(route.vehicleAccessibility, board.wheelchairStatus, alight.wheelchairStatus)),
             source = route.source,
             verifiedDate = route.verifiedDate,
-            pathPoints = sliceRoutePolyline(route.polyline, board.point, alight.point, rd.stops.subList(s.i, s.j + 1).map { it.point })
+            pathPoints = slicedPath
         )
     }
 
-    private fun sliceRoutePolyline(
+    private fun projectOntoSegment(p: LatLon, a: LatLon, b: LatLon, segIndex: Int): PolylineProjection {
+        val mPerDegLat = 111_195.0
+        val mPerDegLon = mPerDegLat * cos(Math.toRadians(p.lat))
+        val ax = (a.lon - p.lon) * mPerDegLon
+        val ay = (a.lat - p.lat) * mPerDegLat
+        val bx = (b.lon - p.lon) * mPerDegLon
+        val by = (b.lat - p.lat) * mPerDegLat
+        val dx = bx - ax
+        val dy = by - ay
+        val denom = dx * dx + dy * dy
+        val t = if (denom <= 1e-9) 0.0 else (-(ax * dx + ay * dy) / denom).coerceIn(0.0, 1.0)
+        val projLat = a.lat + (b.lat - a.lat) * t
+        val projLon = a.lon + (b.lon - a.lon) * t
+        val dist = hypot(ax + t * dx, ay + t * dy)
+        return PolylineProjection(segIndex, t, LatLon(projLat, projLon), dist)
+    }
+
+    private fun matchStopsMonotonically(polyline: List<LatLon>, stops: List<Stop>): List<PolylineProjection>? {
+        if (polyline.size < 2 || stops.size < 2) return null
+        val segCount = polyline.size - 1
+        val m = stops.size
+        val projs = Array(m) { k ->
+            val p = stops[k].point
+            Array(segCount) { seg -> projectOntoSegment(p, polyline[seg], polyline[seg + 1], seg) }
+        }
+        val dp = Array(m) { DoubleArray(segCount) { Double.POSITIVE_INFINITY } }
+        val parent = Array(m) { IntArray(segCount) { -1 } }
+        for (seg in 0 until segCount) {
+            dp[0][seg] = projs[0][seg].distanceMeters
+        }
+        for (k in 1 until m) {
+            var bestPrevCost = Double.POSITIVE_INFINITY
+            var bestPrevSeg = -1
+            for (seg in 0 until segCount) {
+                var bestCost = Double.POSITIVE_INFINITY
+                var bestFrom = -1
+                if (bestPrevSeg >= 0) {
+                    bestCost = bestPrevCost + projs[k][seg].distanceMeters
+                    bestFrom = bestPrevSeg
+                }
+                val samePrev = dp[k - 1][seg]
+                if (samePrev.isFinite() && projs[k][seg].t >= projs[k - 1][seg].t - 1e-6) {
+                    val cand = samePrev + projs[k][seg].distanceMeters
+                    if (cand < bestCost) {
+                        bestCost = cand
+                        bestFrom = seg
+                    }
+                }
+                dp[k][seg] = bestCost
+                parent[k][seg] = bestFrom
+                if (dp[k - 1][seg] < bestPrevCost) {
+                    bestPrevCost = dp[k - 1][seg]
+                    bestPrevSeg = seg
+                }
+            }
+        }
+        var endSeg = -1
+        var bestTotal = Double.POSITIVE_INFINITY
+        for (seg in 0 until segCount) {
+            if (dp[m - 1][seg] < bestTotal) {
+                bestTotal = dp[m - 1][seg]
+                endSeg = seg
+            }
+        }
+        if (endSeg < 0 || !bestTotal.isFinite()) return null
+        val chosen = arrayOfNulls<PolylineProjection>(m)
+        var cur = endSeg
+        for (k in m - 1 downTo 0) {
+            if (cur < 0) return null
+            chosen[k] = projs[k][cur]
+            cur = parent[k][cur]
+        }
+        return chosen.filterNotNull().takeIf { it.size == m }
+    }
+
+    private fun sliceBetweenProjections(
+        polyline: List<LatLon>,
+        boardPoint: LatLon,
+        alightPoint: LatLon,
+        startProj: PolylineProjection,
+        endProj: PolylineProjection,
+        fallbackStops: List<LatLon>
+    ): List<LatLon> {
+        if (polyline.size < 2) return fallbackStops
+        if (endProj.progress <= startProj.progress + 1e-6) return fallbackStops
+        if (startProj.distanceMeters > 500.0 || endProj.distanceMeters > 500.0) return fallbackStops
+
+        val sliced = ArrayList<LatLon>(endProj.segIndex - startProj.segIndex + 4)
+        fun addDistinct(pt: LatLon) {
+            if (sliced.isEmpty() || GeoMath.haversineMeters(sliced.last(), pt) >= 5) {
+                sliced += pt
+            }
+        }
+
+        if (startProj.distanceMeters > 40.0) addDistinct(boardPoint)
+        addDistinct(startProj.point)
+        for (idx in (startProj.segIndex + 1)..endProj.segIndex) {
+            addDistinct(polyline[idx])
+        }
+        addDistinct(endProj.point)
+        if (endProj.distanceMeters > 40.0) addDistinct(alightPoint)
+
+        return if (sliced.size >= 2) sliced else fallbackStops
+    }
+
+    internal fun sliceRoutePolyline(
         polyline: List<LatLon>,
         boardPoint: LatLon,
         alightPoint: LatLon,
         fallbackStops: List<LatLon>
     ): List<LatLon> {
         if (polyline.size < 2) return fallbackStops
-        var startIdx = 0
-        var bestStartDist = Int.MAX_VALUE
-        for (idx in polyline.indices) {
-            val d = GeoMath.haversineMeters(polyline[idx], boardPoint)
-            if (d < bestStartDist) {
-                bestStartDist = d
-                startIdx = idx
+        val segCount = polyline.size - 1
+        val startProjs = Array(segCount) { seg -> projectOntoSegment(boardPoint, polyline[seg], polyline[seg + 1], seg) }
+        val endProjs = Array(segCount) { seg -> projectOntoSegment(alightPoint, polyline[seg], polyline[seg + 1], seg) }
+
+        var bestCost = Double.POSITIVE_INFINITY
+        var bestStart: PolylineProjection? = null
+        var bestEnd: PolylineProjection? = null
+        var bestPrefixStart: PolylineProjection? = null
+
+        for (eSeg in 0 until segCount) {
+            val eProj = endProjs[eSeg]
+            val pref = bestPrefixStart
+            if (pref != null) {
+                val cost = pref.distanceMeters + eProj.distanceMeters
+                if (cost < bestCost) {
+                    bestCost = cost
+                    bestStart = pref
+                    bestEnd = eProj
+                }
+            }
+            val sProj = startProjs[eSeg]
+            if (eProj.t > sProj.t + 1e-6) {
+                val cost = sProj.distanceMeters + eProj.distanceMeters
+                if (cost < bestCost) {
+                    bestCost = cost
+                    bestStart = sProj
+                    bestEnd = eProj
+                }
+            }
+            if (bestPrefixStart == null || sProj.distanceMeters < bestPrefixStart.distanceMeters) {
+                bestPrefixStart = sProj
             }
         }
-        var endIdx = startIdx
-        var bestEndDist = Int.MAX_VALUE
-        for (idx in startIdx until polyline.size) {
-            val d = GeoMath.haversineMeters(polyline[idx], alightPoint)
-            if (d < bestEndDist) {
-                bestEndDist = d
-                endIdx = idx
-            }
-        }
-        if (endIdx <= startIdx) return fallbackStops
-        val sliced = ArrayList<LatLon>(endIdx - startIdx + 3)
-        if (bestStartDist > 40) sliced += boardPoint
-        for (idx in startIdx..endIdx) sliced += polyline[idx]
-        if (bestEndDist > 40) sliced += alightPoint
-        return if (sliced.size >= 2) sliced else fallbackStops
+
+        val chosenStart = bestStart ?: return fallbackStops
+        val chosenEnd = bestEnd ?: return fallbackStops
+        return sliceBetweenProjections(polyline, boardPoint, alightPoint, chosenStart, chosenEnd, fallbackStops)
     }
 
     private fun combine(statuses: List<AccessibilityStatus>): AccessibilityStatus = when {
