@@ -4,17 +4,48 @@ import android.content.Intent
 import android.os.SystemClock
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.sp
+import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.Place
 import com.logix.transit.domain.ScreenFare
 import com.logix.transit.ui.theme.TransitColors
@@ -23,7 +54,13 @@ import kotlinx.coroutines.delay
 private const val QUOTE_LIFETIME_MS = 120_000L
 
 @Composable
-fun RideQuotePanel(origin: Place, destination: Place, mr: Boolean, partySize: Int = 1) {
+fun RideQuotePanel(
+    origin: Place,
+    destination: Place,
+    mr: Boolean,
+    partySize: Int = 1,
+    s: Strings = Strings(if (mr) AppLanguage.MR else AppLanguage.EN)
+) {
     val context = LocalContext.current
     val scan by RideScan.state.collectAsState()
     val connected by RideScan.connected.collectAsState()
@@ -38,7 +75,6 @@ fun RideQuotePanel(origin: Place, destination: Place, mr: Boolean, partySize: In
             }
         }
     }
-    val cancel = if (mr) "रद्द करा" else "Cancel"
     val results = scan.results.takeIf { fresh && !scan.running }.orEmpty()
     val offers = results.flatMap { result ->
         result.fares.filter { it.fitsGroup(partySize) }.map { result to it }
@@ -53,17 +89,36 @@ fun RideQuotePanel(origin: Place, destination: Place, mr: Boolean, partySize: In
             "Rapido" -> ExternalRideLauncher.openRapido(context, origin, destination)
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    fun startScan() {
+        if (connected) RideScan.start(origin, destination) else disclosure = true
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (scan.running) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text(if (mr) "तपासत आहे · ${scan.active}" else "Checking ${scan.active}…", Modifier.weight(1f))
-                TextButton(onClick = { RideScan.cancel() }) { Text(cancel) }
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = TransitColors.Teal)
+                Text(
+                    s.checkingProvider(scan.active),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TransitColors.Obsidian
+                )
+                TextButton(
+                    onClick = { RideScan.cancel() },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text(s.cancel) }
             }
         } else if (results.isEmpty()) {
             Button(
-                onClick = { if (connected) RideScan.start(origin, destination) else disclosure = true },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                onClick = { startScan() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp)
+                    .semantics { contentDescription = s.compareRides },
                 shape = RoundedCornerShape(16.dp)
             ) {
                 apps.values.forEach { app ->
@@ -71,48 +126,109 @@ fun RideQuotePanel(origin: Place, destination: Place, mr: Boolean, partySize: In
                     Spacer(Modifier.width(4.dp))
                 }
                 Spacer(Modifier.width(8.dp))
-                Text(if (mr) "राइडची तुलना करा" else "Compare rides", fontWeight = FontWeight.SemiBold)
+                Text(s.compareRides, fontWeight = FontWeight.SemiBold)
+            }
+            QuoteCard {
+                apps.entries.forEachIndexed { index, (name, provider) ->
+                    if (index > 0) QuoteDivider()
+                    QuoteLine(
+                        name = name,
+                        app = provider,
+                        fare = null,
+                        s = s,
+                        highlight = false,
+                        unavailable = false,
+                        openHint = true
+                    ) { open(name) }
+                }
             }
         } else {
-            verified.forEachIndexed { index, (result, fare) ->
-                QuoteLine(result.provider, apps.getValue(result.provider), fare, mr, index == 0) { open(result.provider) }
+            if (verified.isNotEmpty()) {
+                QuoteCard {
+                    verified.forEachIndexed { index, (result, fare) ->
+                        if (index > 0) QuoteDivider()
+                        QuoteLine(
+                            name = result.provider,
+                            app = apps.getValue(result.provider),
+                            fare = fare,
+                            s = s,
+                            highlight = index == 0,
+                            unavailable = false
+                        ) { open(result.provider) }
+                    }
+                }
             }
             if (uncertain.isNotEmpty()) {
-                Text(if (mr) "पिकअप वेगळा असू शकतो" else "Pickup may differ",
-                    style = MaterialTheme.typography.labelMedium, color = TransitColors.WarnInk)
-                uncertain.forEach { (result, fare) ->
-                    QuoteLine(result.provider, apps.getValue(result.provider), fare, mr, false) { open(result.provider) }
+                Text(
+                    s.pickupMayDiffer,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TransitColors.WarnInk
+                )
+                QuoteCard {
+                    uncertain.forEachIndexed { index, (result, fare) ->
+                        if (index > 0) QuoteDivider()
+                        QuoteLine(
+                            name = result.provider,
+                            app = apps.getValue(result.provider),
+                            fare = fare,
+                            s = s,
+                            highlight = false,
+                            unavailable = false
+                        ) { open(result.provider) }
+                    }
                 }
             }
-            apps.forEach { (name, provider) ->
-                if (offers.none { it.first.provider == name }) {
-                    QuoteLine(name, provider, null, mr, false) { open(name) }
+            val missing = apps.filter { (name, _) -> offers.none { it.first.provider == name } }
+            if (missing.isNotEmpty()) {
+                QuoteCard {
+                    missing.entries.forEachIndexed { index, (name, provider) ->
+                        if (index > 0) QuoteDivider()
+                        QuoteLine(
+                            name = name,
+                            app = provider,
+                            fare = null,
+                            s = s,
+                            highlight = false,
+                            unavailable = true
+                        ) { open(name) }
+                    }
                 }
             }
-            TextButton(onClick = { if (connected) RideScan.start(origin, destination) else disclosure = true },
-                modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text(if (mr) "पुन्हा तपासा" else "Refresh fares")
+            TextButton(
+                onClick = { startScan() },
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .heightIn(min = 44.dp)
+            ) {
+                Text(s.refreshFares)
             }
         }
     }
     if (disclosure) {
         AlertDialog(
             onDismissRequest = { disclosure = false },
-            title = { Text(if (mr) "भाडे कसे तपासले जाते?" else "How fare comparison works") },
+            title = { Text(s.howFareComparisonWorks) },
             text = {
                 Text(
-                    if (mr) "तुम्ही तुलना सुरू केल्यावर Logix Transit आपोआप उबर व ओलाला पिकअप आणि गंतव्य पाठवते. रॅपिडोला फक्त गंतव्य पाठवते. बुकिंग होत नाही.\n\nAccessibility सेवेने राइड अ‍ॅपच्या स्क्रीनवरील मजकूर वाचला जातो. तो फक्त फोनच्या तात्पुरत्या मेमरीत वापरला जातो.\n\nसेटिंग्जमध्ये डाउनलोड केलेल्या सेवांमध्ये Logix ride comparison सुरू करा. परत येऊन तुलना करा. सेवा बंद करण्यासाठी त्याच सेटिंग्ज वापरा."
-                    else "When you tap Compare rides, Logix Transit sends pickup and destination to Uber and Ola, and destination to Rapido. It switches apps automatically. Rapido chooses the pickup. Returning to Logix stops the scan. No ride is booked.\n\nThe accessibility service reads visible text on ride screens to find fares and times. Logix Transit processes that text locally in memory only.\n\nIn Accessibility settings, find Logix ride comparison under installed or downloaded apps, enable it once, then return here. You can turn it off there anytime.",
+                    s.fareComparisonDisclosure,
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 )
             },
-            dismissButton = { TextButton(onClick = { disclosure = false }) { Text(cancel) } },
+            dismissButton = {
+                TextButton(
+                    onClick = { disclosure = false },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text(s.cancel) }
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    disclosure = false
-                    runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                        .onFailure { Toast.makeText(context, if (mr) "सेटिंग्ज उघडता आल्या नाहीत" else "Couldn’t open settings", Toast.LENGTH_SHORT).show() }
-                }) { Text(if (mr) "सेटिंग्ज उघडा" else "Open settings") }
+                TextButton(
+                    onClick = {
+                        disclosure = false
+                        runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                            .onFailure { Toast.makeText(context, s.couldNotOpenSettings, Toast.LENGTH_SHORT).show() }
+                    },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text(s.openSettings) }
             }
         )
     }
@@ -130,34 +246,95 @@ private fun ScreenFare.fitsGroup(riders: Int): Boolean {
 }
 
 @Composable
-private fun QuoteLine(
-    name: String, app: TransitProvider, fare: ScreenFare?, mr: Boolean, highlight: Boolean, open: () -> Unit
-) {
-    val times = listOfNotNull(
-        fare?.pickupMinutes?.let { if (mr) "पिकअप $it मि." else "Pickup $it min" },
-        fare?.tripMinutes?.let { if (mr) "प्रवास $it मि." else "Ride $it min" },
-        fare?.arrival?.let { if (mr) "आगमन $it" else "Arrive $it" }
-    )
-    Surface(onClick = open, shape = RoundedCornerShape(14.dp),
-        color = if (highlight) TransitColors.TealTint else TransitColors.SurfaceSubtle) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ProviderLogoBadge(app, 30.dp)
-            Column(Modifier.weight(1f)) {
-                val vehicle = fare?.vehicle.orEmpty()
-                Text(when {
-                    vehicle.isBlank() -> name
-                    vehicle.startsWith(name, ignoreCase = true) -> vehicle
-                    else -> "$name $vehicle"
-                }, style = MaterialTheme.typography.titleSmall)
-                if (times.isNotEmpty()) Text(times.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = TransitColors.Muted)
-                if (fare == null) Text(if (mr) "भाडे उपलब्ध नाही" else "Fare unavailable", style = MaterialTheme.typography.bodySmall, color = TransitColors.Muted)
-            }
-            Text(if (fare != null) "₹${fare.priceInr.toPlainString()}" else if (mr) "उघडा" else "Open",
-                color = if (highlight || fare == null) TransitColors.TealDark else TransitColors.Ink,
-                fontWeight = FontWeight.SemiBold)
-            Icon(TransitIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp), tint = TransitColors.Subtle)
-        }
+private fun QuoteCard(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = TransitColors.Card,
+        border = BorderStroke(1.dp, TransitColors.Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.fillMaxWidth()) { content() }
     }
 }
 
+@Composable
+private fun QuoteDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 58.dp),
+        thickness = 0.75.dp,
+        color = TransitColors.SurfaceSubtle
+    )
+}
+
+@Composable
+private fun QuoteLine(
+    name: String,
+    app: TransitProvider,
+    fare: ScreenFare?,
+    s: Strings,
+    highlight: Boolean,
+    unavailable: Boolean,
+    openHint: Boolean = false,
+    open: () -> Unit
+) {
+    val vehicle = fare?.vehicle.orEmpty()
+    val title = when {
+        vehicle.isBlank() -> name
+        vehicle.startsWith(name, ignoreCase = true) -> vehicle
+        else -> "$name $vehicle"
+    }
+    val meta = when {
+        fare != null -> listOfNotNull(
+            fare.pickupMinutes?.let { s.pickupIn(it) },
+            fare.tripMinutes?.let { s.rideIn(it) },
+            fare.arrival?.let { s.arriveAt(it) }
+        ).joinToString(" · ").ifBlank { name }
+        unavailable -> s.fareUnavailable
+        openHint -> s.openRideApp
+        else -> s.fareUnavailable
+    }
+    val price = when {
+        fare != null -> "₹${fare.priceInr.toPlainString()}"
+        unavailable -> s.fareUnavailable
+        else -> s.openRideApp
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (highlight) TransitColors.TealTint else TransitColors.Card)
+            .clickable(role = Role.Button, onClick = open)
+            .heightIn(min = 52.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$title. $price. $meta."
+            }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ProviderLogoBadge(app, 36.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = TransitColors.Obsidian,
+                maxLines = 1
+            )
+            Text(
+                meta,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                color = TransitColors.Muted,
+                maxLines = 1
+            )
+        }
+        Text(
+            price,
+            color = if (highlight || fare == null) TransitColors.TealDark else TransitColors.Ink,
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp)
+        )
+        Icon(TransitIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp), tint = TransitColors.Subtle)
+    }
+}

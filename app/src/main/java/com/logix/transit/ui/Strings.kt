@@ -176,4 +176,46 @@ class Strings(val lang: AppLanguage) {
     fun busLabel(no: String) = if (mr) "बस $no (नमुना)" else "Bus $no (demo)"
     fun budgetLabel(v: Int?) = if (v == null) any else "₹$v"
     fun walkLimitLabel(v: Int?) = if (v == null) any else meters(v)
+
+    // Home options sheet
+    val compareRides get() = t("Compare rides", "राइडची तुलना करा")
+    val refreshFares get() = t("Refresh fares", "पुन्हा तपासा")
+    val pickupMayDiffer get() = t("Pickup may differ", "पिकअप वेगळा असू शकतो")
+    val fareUnavailable get() = t("Fare unavailable", "भाडे उपलब्ध नाही")
+    val openRideApp get() = t("Open", "उघडा")
+    val howFareComparisonWorks get() = t("How fare comparison works", "भाडे कसे तपासले जाते?")
+    val openSettings get() = t("Open settings", "सेटिंग्ज उघडा")
+    val couldNotOpenSettings get() = t("Couldn’t open settings", "सेटिंग्ज उघडता आल्या नाहीत")
+    val fareComparisonDisclosure get() = t(
+        "When you tap Compare rides, Logix Transit sends pickup and destination to Uber and Ola, and destination to Rapido. It switches apps automatically. Rapido chooses the pickup. Returning to Logix stops the scan. No ride is booked.\n\nThe accessibility service reads visible text on ride screens to find fares and times. Logix Transit processes that text locally in memory only.\n\nIn Accessibility settings, find Logix ride comparison under installed or downloaded apps, enable it once, then return here. You can turn it off there anytime.",
+        "तुम्ही तुलना सुरू केल्यावर Logix Transit आपोआप उबर व ओलाला पिकअप आणि गंतव्य पाठवते. रॅपिडोला फक्त गंतव्य पाठवते. बुकिंग होत नाही.\n\nAccessibility सेवेने राइड अ‍ॅपच्या स्क्रीनवरील मजकूर वाचला जातो. तो फक्त फोनच्या तात्पुरत्या मेमरीत वापरला जातो.\n\nसेटिंग्जमध्ये डाउनलोड केलेल्या सेवांमध्ये Logix ride comparison सुरू करा. परत येऊन तुलना करा. सेवा बंद करण्यासाठी त्याच सेटिंग्ज वापरा."
+    )
+    val departNow get() = t("Now", "आता")
+    val resetToNow get() = t("Reset to now", "आताची वेळ")
+    val fullTimetable get() = t("Full timetable", "पूर्ण वेळापत्रक")
+    val busOptionsTitle get() = t("Buses", "बस")
+    val otherWaysTitle get() = t("Walk or auto", "चालणे किंवा ऑटो")
+    val yourVehicleTitle get() = t("Your vehicle", "तुमचे वाहन")
+    val estimatedShort get() = t("Est.", "अंदाजे")
+    val arriveWord get() = t("Arrive", "आगमन")
+    val boardAtStop get() = t("Board", "चढा")
+    val atStop get() = t("At the stop", "थांब्यावर")
+    val useCurrentLocation get() = t("Use current location", "माझे ठिकाण वापरा")
+    val timetableTitle get() = t("Bus timetable", "बस वेळापत्रक")
+    val timetableHint get() = t("Scheduled terminal departures only. No live tracking.", "फक्त नियोजित टर्मिनल सुटण्याच्या वेळा. थेट ट्रॅकिंग नाही.")
+    val timetableSearch get() = t("Route number or terminal", "मार्ग क्रमांक किंवा टर्मिनल")
+    val timetableEmpty get() = t("No buses match this search.", "या शोधाशी जुळणारी बस नाही.")
+    val timetableConfirm get() = t("First and last times match. Check service with ASCDCL.", "पहिली आणि शेवटची वेळ एकच आहे. ASCDCL कडून सेवा तपासा.")
+    val timetableSource get() = t("Source · ASCDCL bus schedule", "स्रोत · ASCDCL बस वेळापत्रक")
+    val firstBus get() = t("First", "पहिली")
+    val lastBus get() = t("Last", "शेवटची")
+    val everyBus get() = t("Every", "दर")
+    fun pickupIn(n: Int) = t("Pickup $n min", "पिकअप $n मि.")
+    fun rideIn(n: Int) = t("Ride $n min", "प्रवास $n मि.")
+    fun arriveAt(time: String) = t("Arrive $time", "आगमन $time")
+    fun checkingProvider(name: String) = t("Checking $name…", "तपासत आहे · $name")
+    fun busNumbers(numbers: List<String>) =
+        if (mr) "बस ${numbers.joinToString(" → ")}" else "Bus ${numbers.joinToString(" → ")}"
+    fun accessWalk(minutes: Int) = t("Walk $minutes min", "$minutes मि. चालत")
+    fun accessAuto(minutes: Int) = t("Auto $minutes min", "$minutes मि. ऑटो")
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.logix.transit.domain.AppLanguage
 import com.logix.transit.ui.theme.TransitColors
 
 private data class TerminalService(
@@ -22,7 +23,8 @@ private data class TerminalService(
 )
 
 @Composable
-fun BusTimetable(onDismiss: () -> Unit) {
+fun BusTimetable(onDismiss: () -> Unit, mr: Boolean = false) {
+    val s = remember(mr) { Strings(if (mr) AppLanguage.MR else AppLanguage.EN) }
     val assets = LocalContext.current.assets
     val uri = LocalUriHandler.current
     val services = remember(assets) {
@@ -51,21 +53,24 @@ fun BusTimetable(onDismiss: () -> Unit) {
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Bus timetable", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    Text(s.timetableTitle, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text(s.close) }
                 }
                 Text(
-                    "Scheduled terminal departures only. No live tracking.",
+                    s.timetableHint,
                     style = MaterialTheme.typography.bodySmall, color = TransitColors.Muted
                 )
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    label = { Text("Route number or terminal") },
+                    label = { Text(s.timetableSearch) },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                 )
                 key(query) {
                     LazyColumn(Modifier.weight(1f)) {
-                        if (results.isEmpty()) item { Text("No buses match this search.") }
+                        if (results.isEmpty()) item { Text(s.timetableEmpty) }
                         items(results) { service ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
@@ -73,12 +78,12 @@ fun BusTimetable(onDismiss: () -> Unit) {
                                     style = MaterialTheme.typography.titleSmall, color = TransitColors.TealDark
                                 )
                                 Text(
-                                    "First ${service.first}   ·   Last ${service.last}   ·   Every ${service.interval} (h:mm)",
+                                    "${s.firstBus} ${service.first}   ·   ${s.lastBus} ${service.last}   ·   ${s.everyBus} ${service.interval} (h:mm)",
                                     style = MaterialTheme.typography.bodySmall, color = TransitColors.Ink
                                 )
                                 if (service.first == service.last) {
                                     Text(
-                                        "First and last times match. Confirm service with ASCDCL.",
+                                        s.timetableConfirm,
                                         style = MaterialTheme.typography.bodySmall, color = TransitColors.WarnInk
                                     )
                                 }
@@ -87,8 +92,11 @@ fun BusTimetable(onDismiss: () -> Unit) {
                         }
                     }
                 }
-                TextButton(onClick = { runCatching { uri.openUri("https://aurangabadsmartcity.in/sb112522820") } }) {
-                    Text("Source · ASCDCL bus schedule")
+                TextButton(
+                    onClick = { runCatching { uri.openUri("https://aurangabadsmartcity.in/sb112522820") } },
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) {
+                    Text(s.timetableSource)
                 }
             }
         }
