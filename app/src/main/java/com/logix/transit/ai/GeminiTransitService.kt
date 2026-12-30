@@ -165,11 +165,13 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                 mapOf(
                     "originPlaceId" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Exact place id from the provided catalog for origin, or omit if unchanged or ambiguous.")
+                        .nullable(true)
+                        .description("Exact catalog place id of the origin named in the query. Null only if the query names no origin or it is ambiguous.")
                         .build(),
                     "destinationPlaceId" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Exact place id from the provided catalog for destination, or omit if unchanged or ambiguous.")
+                        .nullable(true)
+                        .description("Exact catalog place id of the destination named in the query. Null only if the query names no destination or it is ambiguous.")
                         .build(),
                     "originCandidateIds" to Schema.builder()
                         .type(Type.Known.ARRAY)
@@ -220,7 +222,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                         .build(),
                     "language" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Detected language: EN or MR.")
+                        .description("MR for a Marathi query, otherwise EN.")
                         .build(),
                     "needsClarification" to Schema.builder()
                         .type(Type.Known.BOOLEAN)
@@ -236,7 +238,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                         .build()
                 )
             )
-            .required(listOf("needsClarification"))
+            .required(listOf("originPlaceId", "destinationPlaceId", "needsClarification"))
             .build()
 
     private fun buildExplainSchema(): Schema =
@@ -288,14 +290,16 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
         }
         return """
             You are a strict transit query parser for Chhatrapati Sambhajinagar (Aurangabad) city transit.
-            Parse the user's English or Marathi query into structured JSON matching the response schema.
+            Parse the user's English, Hindi, Marathi or mixed (Hinglish) query, in Devanagari or Latin script, into structured JSON matching the response schema.
             Rules:
             1. ONLY use exact place IDs from the catalog below. Never invent IDs.
             2. If a place mention matches multiple catalog places ambiguously, omit originPlaceId/destinationPlaceId for that side, put matching catalog IDs in originCandidateIds/destinationCandidateIds, and set needsClarification=true.
-            3. Omit optional fields that the user did not mention so current defaults remain unchanged.
+            3. Always set originPlaceId and destinationPlaceId when the query names them; use null otherwise. Omit other optional fields that the user did not mention so current defaults remain unchanged.
             4. Valid ranges: timeMinutesOfDay 0..1439, maxFareInr 5..5000, maxWalkMeters 100..5000, maxTransfers 0..3.
             5. Valid enums: timeMode in [DEPART_AT, ARRIVE_BY]; objective in [FASTEST, CHEAPEST, LEAST_WALKING]; allowedModes subset of [BUS, WALK, AUTO_RICKSHAW]; language in [EN, MR].
             6. Treat "my location" as the current origin. For "comfortable", prefer LEAST_WALKING. For a flight or aeroplane, use the local airport as destination.
+            7. Queries often come from speech recognition. Match place names by sound across scripts and spellings (रेलवे/रेल्वे, प्रोजोन/प्रोझोन).
+            8. Hindi: "X से" is the origin, "Y को/तक/जाना है" the destination. Marathi: "X पासून/हून/वरून" is the origin, "Y ला/पर्यंत/जायचे आहे" the destination. The destination may come first. "बस से" and "ऑटो से" name a mode, not an origin.
 
             Current form context:
             - originPlaceId: ${baseRequest.originPlaceId ?: "none"} (${baseRequest.originLabel})

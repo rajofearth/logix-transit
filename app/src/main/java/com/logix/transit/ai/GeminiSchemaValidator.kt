@@ -150,6 +150,7 @@ object GeminiSchemaValidator {
             null -> null
             "EN" -> AppLanguage.EN
             "MR" -> AppLanguage.MR
+            "HI" -> null // understood, but the app has no Hindi screens
             else -> return fallbackResult(rawQuery, modelUsed)
         }
 

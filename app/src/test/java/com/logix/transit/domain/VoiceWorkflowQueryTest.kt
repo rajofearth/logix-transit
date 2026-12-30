@@ -174,4 +174,65 @@ class VoiceWorkflowQueryTest {
         assertEquals("place_prozone_mall", marathiFromHere.request?.destinationPlaceId)
         assertNull(marathiFromHere.clarificationPromptMr)
     }
+
+    private fun assertTrip(query: String, origin: String?, destination: String?) {
+        val request = queryParser.parse(query, JourneyRequest()).request
+        assertEquals("origin of: $query", origin, request?.originPlaceId)
+        assertEquals("destination of: $query", destination, request?.destinationPlaceId)
+    }
+
+    @Test
+    fun hindiSpeech_resolvesOriginAndDestination() {
+        assertTrip("रेलवे स्टेशन से प्रोजोन मॉल जाना है", "place_railway_station", "place_prozone_mall")
+        assertTrip("मुझे रेलवे स्टेशन से प्रोज़ोन मॉल तक जाना है", "place_railway_station", "place_prozone_mall")
+        assertTrip("मुझे एयरपोर्ट जाना है सिडको से", "place_cidco", "place_airport")
+        assertTrip("सिडको से बस से एमआईटी कॉलेज", "place_cidco", "place_mit_college")
+        assertTrip("एयरपोर्ट बस से जाना है", null, "place_airport")
+        assertTrip("यहां से टीवी सेंटर", null, "place_tv_center")
+        assertTrip("कामगार चौक से मुझे जाना है", "place_kamgar_chowk", null)
+    }
+
+    @Test
+    fun marathiSpeech_splitsCaseEndings() {
+        assertTrip("मला सिद्धार्थ गार्डन पासून कामगार चौकला जायचं आहे", "place_siddharth_garden", "place_kamgar_chowk")
+        assertTrip("रेल्वे स्टेशनपासून प्रोझोन मॉलला जायचे आहे", "place_railway_station", "place_prozone_mall")
+        assertTrip("क्रांती चौकातून विमानतळावर जायचंय", "place_kranti_chowk", "place_airport")
+        assertTrip("मला सिडकोला जायचंय रेल्वे स्टेशनहून", "place_railway_station", "place_cidco")
+        assertTrip("सिडको ते वाळूज", "place_cidco", "place_waluj_midc")
+    }
+
+    @Test
+    fun hindiPreferences_areUnderstood() {
+        val cheap = queryParser.parse("सिडको से एयरपोर्ट सबसे सस्ता", JourneyRequest()).request
+        assertEquals(RouteObjective.CHEAPEST, cheap?.objective)
+        val fast = queryParser.parse("सिडको से एयरपोर्ट जल्दी", JourneyRequest()).request
+        assertEquals(RouteObjective.FASTEST, fast?.objective)
+        val busOnly = queryParser.parse("सिडको से एयरपोर्ट सिर्फ़ बस से", JourneyRequest()).request
+        assertEquals(setOf(TransitMode.BUS, TransitMode.WALK), busOnly?.allowedModes)
+    }
+
+    @Test
+    fun everyMarathiPlaceName_isStillFoundAfterFolding() {
+        for (place in queryParser.places) {
+            val result = queryParser.parse(place.nameMr, JourneyRequest())
+            val found = listOfNotNull(result.request?.destinationPlaceId, result.request?.originPlaceId) +
+                result.destinationCandidates.map { it.id }
+            assertTrue(place.nameMr, place.id in found)
+        }
+    }
+
+    @Test
+    fun aiThatMissesNamedPlaces_doesNotReuseThePreviousTrip() {
+        val base = JourneyRequest(originPlaceId = "place_cbs", destinationPlaceId = "place_airport")
+        val query = "रेलवे स्टेशन से प्रोजोन मॉल जाना है"
+        val missed = AiParseResult(request = null, rawTranscript = query, usedAi = true)
+        val stale = AiParseResult(request = base, rawTranscript = query, usedAi = true)
+        for (ai in listOf(missed, stale)) {
+            val request = queryParser.fillMissedPlaces(ai, query, base).request
+            assertEquals("place_railway_station", request?.originPlaceId)
+            assertEquals("place_prozone_mall", request?.destinationPlaceId)
+        }
+        val unknown = AiParseResult(request = null, rawTranscript = "xyz", usedAi = true)
+        assertNull(queryParser.fillMissedPlaces(unknown, "xyz", base).request)
+    }
 }

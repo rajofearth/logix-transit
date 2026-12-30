@@ -19,6 +19,7 @@ class Strings(val lang: AppLanguage) {
     val mic get() = t("Speak your trip", "बोलून सांगा")
     val askAi get() = t("Ask AI / Plan", "AI ला विचारा / योजना")
     val plan get() = t("Plan", "योजना")
+    val speakIn get() = t("Speak in", "बोला")
     val listening get() = t("Listening…", "ऐकत आहे…")
     val stop get() = t("Stop", "थांबवा")
     val cancel get() = t("Cancel", "रद्द करा")

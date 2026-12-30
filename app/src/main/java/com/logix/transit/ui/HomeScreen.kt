@@ -147,6 +147,7 @@ import com.logix.transit.domain.formatMinutesOfDay
 import java.time.LocalTime
 import java.time.ZoneId
 import com.logix.transit.map.TransitMapView
+import com.logix.transit.speech.VoiceLanguage
 import com.logix.transit.ui.theme.TransitColors
 import java.util.Locale
 import kotlin.math.abs
@@ -1180,7 +1181,10 @@ private fun SearchStepSheet(
 
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         micDenied = !granted
-        if (granted) vm.startVoice()
+        if (granted) {
+            focusManager.clearFocus()
+            vm.startVoice()
+        }
     }
 
     var timetable by remember { mutableStateOf(false) }
@@ -1202,6 +1206,19 @@ private fun SearchStepSheet(
         } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
             == PackageManager.PERMISSION_GRANTED
         ) {
+            focusManager.clearFocus()
+            vm.startVoice()
+        } else {
+            permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    val speakIn: (VoiceLanguage) -> Unit = { language ->
+        if (isListening) vm.speech.cancelListening()
+        vm.setVoiceLanguage(language)
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            focusManager.clearFocus()
             vm.startVoice()
         } else {
             permLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -1492,6 +1509,8 @@ private fun SearchStepSheet(
                     }
                 }
 
+                VoiceLanguageRow(label = s.speakIn, selected = st.voiceLanguage, onSelect = speakIn)
+
                 // Live listening bar (shown only while actively recording)
                 AnimatedVisibility(
                     visible = isListening,
@@ -1733,6 +1752,52 @@ private fun SearchStepSheet(
                         modifier = Modifier.padding(start = 52.dp),
                         thickness = 0.75.dp,
                         color = TransitColors.SurfaceSubtle
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One tap picks the spoken language and starts the mic in it. */
+@Composable
+private fun VoiceLanguageRow(label: String, selected: VoiceLanguage, onSelect: (VoiceLanguage) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            TransitIcons.Mic,
+            contentDescription = null,
+            tint = TransitColors.Muted,
+            modifier = Modifier.padding(start = 4.dp).size(15.dp)
+        )
+        Text(text = label, style = MaterialTheme.typography.labelMedium, color = TransitColors.Muted, maxLines = 1)
+        VoiceLanguage.entries.forEach { language ->
+            val active = language == selected
+            Surface(
+                onClick = { onSelect(language) },
+                shape = RoundedCornerShape(12.dp),
+                color = if (active) TransitColors.TealTint else TransitColors.Card,
+                border = BorderStroke(1.dp, if (active) TransitColors.Teal else TransitColors.Border),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .semantics {
+                        this.selected = active
+                        contentDescription = "$label ${language.label}"
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = language.label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (active) TransitColors.Teal else TransitColors.Obsidian,
+                        maxLines = 1
                     )
                 }
             }

@@ -35,6 +35,8 @@ import com.logix.transit.domain.TimeMode
 import com.logix.transit.domain.TransitDataset
 import com.logix.transit.domain.TransitMode
 import com.logix.transit.speech.SpeechController
+import com.logix.transit.speech.VoiceLanguage
+import com.logix.transit.speech.VoiceLanguageStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -93,6 +95,7 @@ data class TransitUiState(
     val dataset: TransitDataset? = null,
     val request: JourneyRequest = JourneyRequest(),
     val queryText: String = "",
+    val voiceLanguage: VoiceLanguage = VoiceLanguage.ENGLISH,
     val originText: String = "",
     val destinationText: String = "",
     val originSuggestions: List<Place> = emptyList(),
@@ -127,7 +130,10 @@ data class TransitUiState(
 )
 
 class TransitViewModel(app: Application) : AndroidViewModel(app) {
-    private val _state = MutableStateFlow(TransitUiState())
+    private val voiceStore = VoiceLanguageStore(app)
+    private val _state = MutableStateFlow(
+        TransitUiState().let { it.copy(voiceLanguage = voiceStore.load() ?: VoiceLanguage.matching(it.request.language)) }
+    )
     val state: StateFlow<TransitUiState> = _state.asStateFlow()
 
     val speech = SpeechController(app)
@@ -249,6 +255,8 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Language / key ----------
     fun setLanguage(l: AppLanguage) {
+        // Hindi speakers keep Hindi voice whichever screen language they use.
+        if (_state.value.voiceLanguage != VoiceLanguage.HINDI) setVoiceLanguage(VoiceLanguage.matching(l))
         val ds = _state.value
         val idx = index
         _state.update {
@@ -761,8 +769,23 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     fun recenter() = _state.update { it.copy(recenterTick = it.recenterTick + 1) }
 
     // ---------- Voice ----------
+    fun setVoiceLanguage(language: VoiceLanguage) {
+        voiceStore.save(language)
+        _state.update { it.copy(voiceLanguage = language) }
+    }
+
     fun startVoice() {
-        speech.startListening(lang) { text ->
+        // Speech replaces the last query: drop its text and results, and stop a search still running for it.
+        planJob?.cancel()
+        _state.update {
+            it.copy(
+                queryText = "", planning = false,
+                originCandidates = emptyList(), destinationCandidates = emptyList(),
+                clarificationEn = null, clarificationMr = null,
+                fallbackMessage = false, fallbackText = null
+            )
+        }
+        speech.startListening(lang, _state.value.voiceLanguage) { text ->
             _state.update { it.copy(queryText = text) }
             submitQuery()
         }
@@ -794,6 +817,9 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
             if (parsed == null || !parsed.usedAi) {
                 parsed = withContext(Dispatchers.Default) { parser?.parse(q, base) }
                     ?: AiParseResult(null, q)
+            } else {
+                val ai = parsed
+                parsed = withContext(Dispatchers.Default) { parser?.fillMissedPlaces(ai, q, base) } ?: ai
             }
             applyParse(parsed, fallback)
         }

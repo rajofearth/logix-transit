@@ -1,7 +1,9 @@
 package com.logix.transit.domain
 
+import java.text.Normalizer
+
 /**
- * Offline rule-based parser for English, Hinglish and Marathi trip queries.
+ * Offline rule-based parser for English, Hindi, Hinglish and Marathi trip queries.
  * Examples: "from railway station to prozone mall under 20 rs", "bamu to airport cheapest student",
  * "cbs se waluj wheelchair", "रेल्वे स्टेशन ते सिडको स्वस्त".
  */
@@ -9,11 +11,12 @@ class LocalQueryParser(val places: List<Place>) {
 
     private class Name(val norm: String, val place: Place)
     private class Span(val start: Int, val end: Int, val places: MutableList<Place>)
-    private class TextSpan(val start: Int, val end: Int)
+    private class TextSpan(val start: Int, val end: Int, val afterOrigin: Boolean = false)
 
     private val names: List<Name> = places
-        .flatMap { p -> (listOf(p.nameEn, p.nameMr) + p.aliases).map { normalize(it).trim() }.filter { it.length >= 2 }.distinct().map { Name(it, p) } }
+        .flatMap { p -> (listOf(p.nameEn, p.nameMr) + p.aliases).map { foldIndic(normalize(it)) }.filter { it.length >= 2 }.distinct().map { Name(it, p) } }
         .sortedByDescending { it.norm.length }
+    private val nameWords: Set<String> = names.flatMap { it.norm.split(' ') }.toSet()
 
     fun parse(query: String, baseRequest: JourneyRequest): AiParseResult {
         var text = " " + normalize(query) + " "
@@ -76,9 +79,13 @@ class LocalQueryParser(val places: List<Place>) {
         }
 
         // ---- places
+        text = splitCaseEndings(foldIndic(text))
         val spans = findSpans(text)
         val selfSpans = findSelfLocationSpans(text, spans)
-        val seps = findSeparators(text)
+        val seps = findSeparators(text).filter { sep ->
+            // "से" also means "by" ("बस से"), so it marks an origin only right after a place.
+            !sep.afterOrigin || spans.any { it.end == sep.start } || selfSpans.any { it.end == sep.start }
+        }
         val sep = seps.lastOrNull { s ->
             val hasOriginBefore = spans.any { it.end <= s.start } || selfSpans.any { it.end <= s.start }
             val hasDestAfter = spans.any { it.start >= s.end }
@@ -86,7 +93,7 @@ class LocalQueryParser(val places: List<Place>) {
         } ?: seps.lastOrNull { s ->
             spans.any { it.start >= s.end }
         } ?: seps.firstOrNull()
-        val hasFrom = text.contains(" from ") || text.contains(" पासून ")
+        val hasFrom = text.contains(" from ") || text.contains(" ${foldIndic("पासून")} ")
         var originSpan: Span? = null
         var destSpan: Span? = null
         var originIsMyLocation = false
@@ -96,6 +103,10 @@ class LocalQueryParser(val places: List<Place>) {
             originIsMyLocation = originSelf != null && (originPlace == null || originSelf.end > originPlace.end)
             if (!originIsMyLocation) originSpan = originPlace
             destSpan = spans.firstOrNull { it.start >= sep.end }
+            // Hindi and Marathi often name the destination first: "सिडको जाना है स्टेशन से".
+            if (destSpan == null && sep.afterOrigin) {
+                destSpan = spans.firstOrNull { it !== originSpan && it.end <= sep.start }
+            }
             if (!originIsMyLocation && originSpan == null && destSpan == null && spans.isNotEmpty()) {
                 destSpan = spans.first()
             }
@@ -155,6 +166,24 @@ class LocalQueryParser(val places: List<Place>) {
         )
     }
 
+    /**
+     * Fills in places the AI missed. An omitted id would otherwise fall back to the previous trip,
+     * so an exact name match in the query wins over a missing or unchanged AI place.
+     */
+    fun fillMissedPlaces(ai: AiParseResult, query: String, base: JourneyRequest): AiParseResult {
+        val local = parse(query, base.copy(destinationPlaceId = null, destinationLabel = ""))
+        val named = local.request?.takeIf { local.clarificationPromptEn == null && it.destinationPlaceId != null } ?: return ai
+        val request = ai.request ?: return local.copy(usedAi = ai.usedAi, modelUsed = ai.modelUsed)
+        var fixed = request
+        if (request.destinationPlaceId == base.destinationPlaceId) {
+            fixed = fixed.copy(destinationPlaceId = named.destinationPlaceId, destinationLabel = named.destinationLabel)
+        }
+        if (request.originPlaceId == base.originPlaceId) {
+            fixed = fixed.copy(originPlaceId = named.originPlaceId, originLabel = named.originLabel)
+        }
+        return if (fixed == request) ai else ai.copy(request = fixed)
+    }
+
     private fun findSpans(text: String): List<Span> {
         val spans = ArrayList<Span>()
         for (n in names) {
@@ -209,7 +238,28 @@ class LocalQueryParser(val places: List<Place>) {
                 from = idx + 1
             }
         }
+        for (s in ORIGIN_MARKERS) {
+            var from = 0
+            while (true) {
+                val idx = text.indexOf(" $s ", from)
+                if (idx < 0) break
+                result += TextSpan(idx, idx + s.length + 2, afterOrigin = true)
+                from = idx + 1
+            }
+        }
         return result.sortedBy { it.start }
+    }
+
+    /** Splits Marathi case endings off place words: "स्टेशनपासून" becomes "स्टेशन पासून". */
+    private fun splitCaseEndings(text: String): String = text.split(' ').joinToString(" ") { word ->
+        if (word in nameWords) return@joinToString word
+        for (ending in CASE_ENDINGS) {
+            if (!word.endsWith(ending)) continue
+            val stem = word.removeSuffix(ending)
+            val name = listOf(stem, stem.removeSuffix("ा")).firstOrNull { it in nameWords } ?: continue
+            return@joinToString "$name $ending"
+        }
+        word
     }
 
     private fun has(text: String, words: List<String>) = words.any { text.contains(it) }
@@ -230,22 +280,22 @@ class LocalQueryParser(val places: List<Place>) {
     }
 
     companion object {
-        private val WHEELCHAIR = listOf(" wheelchair", " wheel chair", " step free", " stepfree", " व्हीलचेअर", " divyang", " दिव्यांग", " ramp ")
-        private val STUDENT = listOf(" student", " vidyarthi", " विद्यार्थी", " college pass")
+        private val WHEELCHAIR = listOf(" wheelchair", " wheel chair", " step free", " stepfree", " व्हीलचेअर", " व्हीलचेयर", " व्हील चेयर", " divyang", " दिव्यांग", " ramp ")
+        private val STUDENT = listOf(" student", " vidyarthi", " विद्यार्थी", " छात्र", " स्टूडेंट", " college pass")
         private val LEAST_WALK = listOf(
-            " less walk", " least walk", " minimum walk", " min walk", " no walk", " kam chal", " kam paidal", " कमी चाल",
+            " less walk", " least walk", " minimum walk", " min walk", " no walk", " kam chal", " kam paidal", " कमी चाल", " कम चल", " कम पैदल",
             " comfortable", " comfort", " comfy", " easy", " aaram", " आरामदायी", " आराम"
         )
-        private val CHEAP = listOf(" cheap", " budget", " sasta", " sasti", " saste", " सस्ता", " स्वस्त", " low cost", " kam paise")
-        private val FAST = listOf(" fast", " quick", " jaldi", " जलद", " लवकर", " shortest", " urgent")
-        private val WALK_ONLY = listOf(" walk only ", " only walk ", " on foot ", " paidal ")
-        private val BUS_ONLY = listOf(" bus only ", " only bus ", " sirf bus ", " फक्त बस ", " no auto bus only ")
-        private val NO_AUTO = listOf(" no auto", " without auto", " auto nako", " auto nahi", " no rickshaw", " रिक्षा नको", " ऑटो नको")
-        private val AUTO_ONLY = listOf(" by auto ", " auto only ", " only auto ", " auto se jana ", " फक्त रिक्षा ")
-        private val AUTO_ANY = listOf(" auto ", " rickshaw", " रिक्षा", " ऑटो ")
-        private val WALK_WORDS = listOf(" walk", " chal", " चाल", " paidal", " पायी")
+        private val CHEAP = listOf(" cheap", " budget", " sasta", " sasti", " saste", " सस्ता", " सस्ती", " सस्ते", " कम पैस", " कमी पैश", " स्वस्त", " low cost", " kam paise")
+        private val FAST = listOf(" fast", " quick", " jaldi", " जलद", " लवकर", " जल्दी", " तेज", " shortest", " urgent")
+        private val WALK_ONLY = listOf(" walk only ", " only walk ", " on foot ", " paidal ", " सिर्फ पैदल ", " पैदल जाना ")
+        private val BUS_ONLY = listOf(" bus only ", " only bus ", " sirf bus ", " फक्त बस ", " सिर्फ बस ", " केवल बस ", " no auto bus only ")
+        private val NO_AUTO = listOf(" no auto", " without auto", " auto nako", " auto nahi", " no rickshaw", " रिक्षा नको", " ऑटो नको", " ऑटो नहीं", " रिक्शा नहीं", " बिना ऑटो", " बिना रिक्शा")
+        private val AUTO_ONLY = listOf(" by auto ", " auto only ", " only auto ", " auto se jana ", " फक्त रिक्षा ", " ऑटो से ", " रिक्शा से ", " रिक्षाने ", " ऑटोने ")
+        private val AUTO_ANY = listOf(" auto ", " rickshaw", " रिक्षा", " रिक्शा", " ऑटो ")
+        private val WALK_WORDS = listOf(" walk", " chal", " चाल", " paidal", " पायी", " पैदल")
 
-        private val SEPARATORS = listOf(" to ", " se ", " ते ", " te ", " पासून ", " pasun ", " till ", " towards ")
+        private val SEPARATORS = listOf(" to ", " se ", " ते ", " te ", " pasun ", " till ", " towards ")
         private val MY_LOCATION_PHRASES = listOf(
             "my current location",
             "माझ्या ठिकाणापासून",
@@ -257,8 +307,21 @@ class LocalQueryParser(val places: List<Place>) {
             "from here",
             "येथून",
             "इथून",
-            "here"
-        ).sortedByDescending { it.length }
+            "here",
+            "माझ्या लोकेशनपासून",
+            "माझ्या लोकेशनवरून",
+            "माझे लोकेशन",
+            "मेरी लोकेशन",
+            "मेरे लोकेशन",
+            "मेरी जगह",
+            "यहां",
+            "इकडून"
+        ).map(::foldIndic).sortedByDescending { it.length }
+
+        /** Written after the origin in Hindi and Marathi: "स्टेशन से", "स्टेशन पासून". */
+        private val ORIGIN_MARKERS = listOf("से", "पासून", "पासुन", "वरून", "हून", "तून").map(::foldIndic).distinct()
+        private val CASE_ENDINGS =
+            listOf("पासून", "पर्यंत", "वरून", "हून", "तून", "कडे", "ला", "वर", "त").map(::foldIndic)
 
         private const val U = "(?:₹|rs|inr|rupees|rupee|rupaye|rupay|रु\\S*)"
         private val WALK_M_RE = Regex("""(\d+(?:\.\d+)?)\s*(?:m|mtr|mtrs|meter|meters|metre|metres|मीटर|मी)(?![a-z\u0900-\u097F])""")
@@ -282,7 +345,8 @@ class LocalQueryParser(val places: List<Place>) {
         /** Lowercase, Devanagari digits to ASCII, punctuation to spaces (keeps ':' and '₹' and Indic vowel signs). */
         fun normalize(s: String): String {
             val sb = StringBuilder(s.length)
-            for (ch in s.lowercase()) {
+            for (ch in Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)) {
+                if (ch == NUKTA) continue
                 val c = if (ch in '०'..'९') '0' + (ch - '०') else ch
                 val type = Character.getType(c).toByte()
                 val keep = c.isLetterOrDigit() || c == ':' || c == '₹' ||
@@ -290,6 +354,35 @@ class LocalQueryParser(val places: List<Place>) {
                 sb.append(if (keep) c else ' ')
             }
             return sb.toString().replace(Regex("\\s+"), " ").trim()
+        }
+
+        private const val NUKTA = '\u093C'
+
+        /**
+         * Gives Hindi and Marathi spellings of one name the same form, such as रेलवे/रेल्वे,
+         * प्रोजोन/प्रोझोन and एमआईटी/एमआयटी. For matching only, never for display.
+         */
+        fun foldIndic(s: String): String {
+            if (s.none { it in '\u0900'..'\u097F' }) return s
+            val sb = StringBuilder(s.length)
+            for (ch in s.replace("व्ह", "व").replace("आय", "आइ")) {
+                when (ch) {
+                    '\u0901', '\u0902', '\u094D' -> Unit // nasal marks and virama
+                    'ी' -> sb.append('ि')
+                    'ू' -> sb.append('ु')
+                    'ई' -> sb.append('इ')
+                    'ऊ' -> sb.append('उ')
+                    'ॉ' -> sb.append('ा')
+                    'ऑ' -> sb.append('आ')
+                    'ै', 'ॅ' -> sb.append('े')
+                    'ऐ', 'ॲ', 'ऍ' -> sb.append('ए')
+                    'झ' -> sb.append('ज')
+                    'ळ' -> sb.append('ल')
+                    'ण' -> sb.append('न')
+                    else -> sb.append(ch)
+                }
+            }
+            return sb.toString()
         }
     }
 }

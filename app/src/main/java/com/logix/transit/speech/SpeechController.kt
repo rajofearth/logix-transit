@@ -45,7 +45,10 @@ class SpeechController(context: Context) {
     private var currentUtterance: String? = null
     private var pendingSpeech: Pair<String, AppLanguage>? = null
 
-    fun startListening(language: AppLanguage, onFinalResult: (String) -> Unit) {
+    fun startListening(language: AppLanguage, voice: VoiceLanguage, onFinalResult: (String) -> Unit) =
+        listen(language, voice, canRetry = true, onFinalResult)
+
+    private fun listen(language: AppLanguage, voice: VoiceLanguage, canRetry: Boolean, onFinalResult: (String) -> Unit) {
         runOnMain {
             if (released) return@runOnMain
             stopSpeakingInternal()
@@ -71,9 +74,16 @@ class SpeechController(context: Context) {
                 val sr = SpeechRecognizer.createSpeechRecognizer(appContext)
                 recognizer = sr
                 activeCallback = onFinalResult
-                sr.setRecognitionListener(createListener(sr))
+                sr.setRecognitionListener(createListener(sr) { error ->
+                    // Short-lived service failures: still closing the last session, or a dropped connection.
+                    val retry = canRetry && error in TRANSIENT_ERRORS
+                    if (retry) mainHandler.postDelayed({
+                        if (recognizer === sr && activeCallback != null) listen(language, voice, canRetry = false, onFinalResult)
+                    }, 350)
+                    retry
+                })
 
-                val localeTag = if (language == AppLanguage.MR) "mr-IN" else "en-IN"
+                val localeTag = voice.tag
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
@@ -282,7 +292,7 @@ class SpeechController(context: Context) {
         runCatching { previous?.destroy() }
     }
 
-    private fun createListener(source: SpeechRecognizer): RecognitionListener = object : RecognitionListener {
+    private fun createListener(source: SpeechRecognizer, retry: (Int) -> Boolean): RecognitionListener = object : RecognitionListener {
         private fun isCurrent() = recognizer === source && activeCallback != null
 
         override fun onReadyForSpeech(params: Bundle?) {
@@ -300,11 +310,10 @@ class SpeechController(context: Context) {
         }
 
         override fun onError(error: Int) {
-            if (!isCurrent()) return
+            if (!isCurrent() || retry(error)) return
             val lang = activeLanguage
             activeCallback = null
             val message = when (error) {
-                SpeechRecognizer.ERROR_CLIENT -> null
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (lang == AppLanguage.MR) {
                     "आवाज ऐकू आला नाही. पुन्हा प्रयत्न करा."
@@ -321,6 +330,11 @@ class SpeechController(context: Context) {
                     "व्हॉइस ओळखण्यासाठी नेटवर्क त्रुटी आली."
                 } else {
                     "Network error during speech recognition."
+                }
+                ERROR_LANGUAGE_UNSUPPORTED, ERROR_LANGUAGE_MISSING -> if (lang == AppLanguage.MR) {
+                    "या फोनवर ही भाषा बोलून वापरता येत नाही. दुसरी भाषा निवडा."
+                } else {
+                    "This phone can't listen in that language right now. Try another one."
                 }
                 else -> if (lang == AppLanguage.MR) {
                     "व्हॉइस इनपुट त्रुटी आली."
@@ -448,5 +462,18 @@ class SpeechController(context: Context) {
         } else {
             mainHandler.post(action)
         }
+    }
+
+    private companion object {
+        // SpeechRecognizer constants added in API 31; literals keep minSdk 26.
+        const val ERROR_DISCONNECTED = 11
+        const val ERROR_LANGUAGE_UNSUPPORTED = 12
+        const val ERROR_LANGUAGE_MISSING = 13
+        val TRANSIENT_ERRORS = setOf(
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+            SpeechRecognizer.ERROR_CLIENT,
+            SpeechRecognizer.ERROR_SERVER,
+            ERROR_DISCONNECTED
+        )
     }
 }
