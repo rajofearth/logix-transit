@@ -127,6 +127,8 @@ import com.logix.transit.data.UserVehicleProfile
 import com.logix.transit.data.VehiclePreset
 import com.logix.transit.domain.AccessibilityStatus
 import com.logix.transit.domain.AppLanguage
+import com.logix.transit.domain.BusOption
+import com.logix.transit.domain.BusOptions
 import com.logix.transit.domain.CrowdContext
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
@@ -139,6 +141,8 @@ import com.logix.transit.domain.RouteObjective
 import com.logix.transit.domain.TimeMode
 import com.logix.transit.domain.TransitMode
 import com.logix.transit.domain.formatMinutesOfDay
+import java.time.LocalTime
+import java.time.ZoneId
 import com.logix.transit.map.TransitMapView
 import com.logix.transit.ui.theme.TransitColors
 import java.util.Locale
@@ -1184,7 +1188,7 @@ private fun SearchStepSheet(
     }
 
     var timetable by remember { mutableStateOf(false) }
-    if (timetable) BusTimetable { timetable = false }
+    if (timetable) BusTimetable(onDismiss = { timetable = false }, mr = mr)
     val requestPickup = rememberLocationPickup(vm)
     val searchPlaceMatches = remember(st.queryText, st.dataset) {
         val q = st.queryText.trim().lowercase()
@@ -2111,25 +2115,27 @@ private fun OptionsStepSheet(
     var showMoreFilters by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
     var flightExpanded by remember { mutableStateOf(false) }
-    // Hoisted so the USP block keeps its state when LazyColumn recycles the item
-    var showAllApps by remember { mutableStateOf(false) }
     var showVehiclePicker by remember { mutableStateOf(false) }
+    var showTimetable by remember { mutableStateOf(false) }
 
     val originPlace = remember(req.originPlaceId, st.dataset) { vm.currentOriginPlace() }
     val destPlace = remember(req.destinationPlaceId, st.dataset) { vm.currentDestinationPlace() }
     val todayIso = remember { CrowdContext.todayIso() }
-
-    val onRideOptionClick: (RideComparisonOption) -> Unit = { option ->
-        when (option.kind) {
-            RideOptionKind.SMART_CITY_BUS -> vm.selectBestBusJourneyAndStart()
-            RideOptionKind.OWN_VEHICLE -> vm.selectOwnVehicleAndStart()
-            RideOptionKind.RAPIDO_BIKE,
-            RideOptionKind.RAPIDO_AUTO -> ExternalRideLauncher.openRapido(context, originPlace, destPlace)
-            RideOptionKind.OLA_AUTO,
-            RideOptionKind.CAB -> ExternalRideLauncher.openOla(context, originPlace, destPlace)
-            RideOptionKind.UBER_AUTO -> ExternalRideLauncher.openUber(context, originPlace, destPlace)
-        }
+    val busOptions = remember(journeys) { BusOptions.from(journeys) }
+    val otherJourneys = remember(journeys) { journeys.filter { j -> j.legs.none { it is JourneyLeg.BusLeg } } }
+    val ownVehicle = st.rideComparisons.firstOrNull { it.kind == RideOptionKind.OWN_VEHICLE }
+    val departingNow = remember(req.timeMode, req.timeMinutesOfDay, req.travelDate, todayIso) {
+        isDepartingNow(req, todayIso)
     }
+    LaunchedEffect(busOptions, selected?.id) {
+        val sel = selected ?: return@LaunchedEffect
+        if (sel.legs.none { it is JourneyLeg.BusLeg }) return@LaunchedEffect
+        if (busOptions.any { it.journeyId == sel.id }) return@LaunchedEffect
+        val routes = sel.legs.filterIsInstance<JourneyLeg.BusLeg>().map { it.routeNumber }
+        val match = busOptions.firstOrNull { it.routeNumbers == routes } ?: busOptions.firstOrNull()
+        if (match != null) vm.selectJourney(match.journeyId)
+    }
+
     val onPickVehicle: (VehiclePreset) -> Unit = { preset ->
         val current = st.userVehicle
         if (preset != current.preset) {
@@ -2423,25 +2429,105 @@ private fun OptionsStepSheet(
                 }
             }
 
-            item(key = "departure_clock") {
-                var open by remember { mutableStateOf(false) }
-                if (open) BusTimetable { open = false }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { showTimeDialog = true }) {
-                        Text((if (req.timeMode == TimeMode.ARRIVE_BY) "Arrive by " else "Depart ") +
-                            formatMinutesOfDay(req.timeMinutesOfDay))
-                    }
-                    TextButton(onClick = vm::departNow) { Text(if (mr) "आता" else "Now") }
-                    TextButton(onClick = { open = true }) { Text(if (mr) "वेळापत्रक" else "Bus times") }
-                }
-            }
             if (req.originPlaceId == null) {
                 item(key = "pickup_needed") {
                     val locate = rememberLocationPickup(vm)
-                    androidx.compose.material3.TextButton(onClick = locate) { Text(if (mr) "माझे ठिकाण वापरा" else "Use current location") }
+                    TextButton(
+                        onClick = locate,
+                        modifier = Modifier.heightIn(min = 44.dp)
+                    ) { Text(s.useCurrentLocation) }
                 }
             }
+            if (originPlace != null && destPlace != null && originPlace.id != destPlace.id &&
+                TransitMode.AUTO_RICKSHAW in req.allowedModes) {
+                item(key = "ride_apps") {
+                    RideQuotePanel(originPlace, destPlace, mr, req.partySize, s)
+                }
+            }
+
+            item(key = "departure_clock") {
+                DepartureTimeControl(
+                    req = req,
+                    s = s,
+                    departingNow = departingNow,
+                    onOpenTime = { showTimeDialog = true },
+                    onResetNow = vm::departNow
+                )
+            }
+
+            if (st.planning && journeys.isEmpty()) {
+                item(key = "planning_spinner", contentType = "planning_spinner") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            color = TransitColors.Teal,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = s.planning,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TransitColors.Muted
+                        )
+                    }
+                }
+            }
+
+            if (busOptions.isNotEmpty()) {
+                item(key = "bus_options_header", contentType = "section_header") {
+                    Text(
+                        text = s.busOptionsTitle,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = TransitColors.Muted
+                    )
+                }
+                items(
+                    items = busOptions,
+                    key = { it.journeyId },
+                    contentType = { "bus_option_card" }
+                ) { option ->
+                    BusOptionCard(
+                        option = option,
+                        s = s,
+                        mr = mr,
+                        selected = option.journeyId == selected?.id,
+                        onSelect = { vm.selectJourney(option.journeyId) }
+                    )
+                }
+            }
+            item(key = "full_timetable") {
+                TextButton(
+                    onClick = { showTimetable = true },
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .semantics { contentDescription = s.fullTimetable }
+                ) {
+                    Text(s.fullTimetable, color = TransitColors.Teal, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            item(key = "own_vehicle_cost", contentType = "own_vehicle_cost") {
+                OwnVehicleCostSection(
+                    option = ownVehicle,
+                    vehicle = st.userVehicle,
+                    s = s,
+                    mr = mr,
+                    vehiclePickerOpen = showVehiclePicker,
+                    onToggleVehiclePicker = { showVehiclePicker = !showVehiclePicker },
+                    onPickVehicle = onPickVehicle,
+                    onStart = vm::selectOwnVehicleAndStart
+                )
+            }
+
             if (st.crowdHotspots.isNotEmpty()) {
                 item(key = "event_notice") {
                     val event = st.crowdHotspots.first().evidence
@@ -2450,73 +2536,7 @@ private fun OptionsStepSheet(
                         color = TransitColors.TealDark, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (originPlace != null && destPlace != null && originPlace.id != destPlace.id &&
-                TransitMode.AUTO_RICKSHAW in req.allowedModes) {
-                item(key = "ride_apps") {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        RideQuotePanel(originPlace, destPlace, mr)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(TransitProvider.RAPIDO to "Rapido", TransitProvider.OLA_AUTO to "Ola",
-                                TransitProvider.UBER to "Uber").forEach { (provider, name) ->
-                                val installed = ExternalRideLauncher.installed(context, provider)
-                                Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
-                                    color = TransitColors.SurfaceSubtle, enabled = installed, onClick = {
-                                        when (provider) {
-                                            TransitProvider.RAPIDO -> ExternalRideLauncher.openRapido(context, originPlace, destPlace)
-                                            TransitProvider.OLA_AUTO -> ExternalRideLauncher.openOla(context, originPlace, destPlace)
-                                            else -> ExternalRideLauncher.openUber(context, originPlace, destPlace)
-                                        }
-                                    }) {
-                                    Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                        ProviderLogoBadge(provider, size = 24.dp)
-                                        Text(name, style = MaterialTheme.typography.labelLarge)
-                                        if (!installed) Text(if (mr) "इंस्टॉल नाही" else "Not installed",
-                                            style = MaterialTheme.typography.labelSmall, color = TransitColors.Muted)
-                                    }
-                                }
-                            }
-                        }
-                        Text(if (mr) "पिकअप, गंतव्य व वाहन तपासा." else "Confirm pickup, destination and ride type before booking.",
-                            style = MaterialTheme.typography.bodySmall, color = TransitColors.Muted)
-                    }
-                }
-            }
-            // 4. USP — Multi-app & fuel price comparison, cheapest first, ABOVE THE FOLD
-            if (st.rideComparisons.isNotEmpty()) {
-                item(key = "all_apps_price_comparison", contentType = "all_apps_price_comparison") {
-                    val busTrip = st.planResult?.journeys?.filter { j ->
-                        !j.usesAutoEstimate && j.legs.any { it is JourneyLeg.BusLeg }
-                    }?.minByOrNull { it.fareMinInr }
-                    val bus = busTrip?.legs?.filterIsInstance<JourneyLeg.BusLeg>()?.firstOrNull()
-                    if (bus != null && st.rideComparisons.any { it.kind == RideOptionKind.SMART_CITY_BUS }) {
-                        val walk = busTrip.legs.takeWhile { it !is JourneyLeg.BusLeg }.sumOf { it.distanceMeters }
-                        val stop = if (mr) bus.boardStopNameMr.ifBlank { bus.boardStopNameEn } else bus.boardStopNameEn
-                        val access = if (walk == 0) "" else if (mr) "$walk मी चालत · " else "Walk $walk m · "
-                        val times = "${formatMinutesOfDay(bus.departMinutes)} → ${formatMinutesOfDay(bus.arriveMinutes)}"
-                        val drop = if (mr) bus.alightStopNameMr.ifBlank { bus.alightStopNameEn } else bus.alightStopNameEn
-                        Text("${access}${s.bus} ${bus.routeNumber} · $stop → $drop\n" +
-                            (if (mr) "अंदाजे " else "Estimated stops & times · ") + times,
-                            style = MaterialTheme.typography.bodyMedium, color = TransitColors.TealDark,
-                            modifier = Modifier.padding(bottom = 8.dp))
-                    }
-                    AllAppsPriceComparisonSection(
-                        options = st.rideComparisons,
-                        vehicle = st.userVehicle,
-                        s = s,
-                        mr = mr,
-                        showAll = showAllApps,
-                        onToggleShowAll = { showAllApps = !showAllApps },
-                        vehiclePickerOpen = showVehiclePicker,
-                        onToggleVehiclePicker = { showVehiclePicker = !showVehiclePicker },
-                        onPickVehicle = onPickVehicle,
-                        onOptionClick = onRideOptionClick,
-                        onOpenOla = { ExternalRideLauncher.openOla(context, originPlace, destPlace) },
-                        onOpenUber = { ExternalRideLauncher.openUber(context, originPlace, destPlace) }
-                    )
-                }
-            }
 
-            // 5. Optional Banners + AI Insight
             st.fallbackText?.let { msg ->
                 item(key = "options_fallback", contentType = "amber_banner") {
                     CalmAmberBanner(msg)
@@ -2574,62 +2594,31 @@ private fun OptionsStepSheet(
                 }
             }
 
-            // 6. Detailed transit routes (tap updates map polyline + sticky Start Trip CTA)
-            if (journeys.isNotEmpty()) {
-                item(key = "transit_routes_header", contentType = "section_header") {
+            if (otherJourneys.isNotEmpty()) {
+                item(key = "other_routes_header", contentType = "section_header") {
                     Text(
-                        text = if (mr) "तपशीलवार बस मार्ग · नकाशावर पाहण्यासाठी टॅप करा"
-                        else "Detailed transit routes · tap to preview on map",
+                        text = s.otherWaysTitle,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.1.sp
+                            fontWeight = FontWeight.SemiBold
                         ),
-                        color = TransitColors.Muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+                        color = TransitColors.Muted
                     )
                 }
-            }
-            if (st.planning && journeys.isEmpty()) {
-                item(key = "planning_spinner", contentType = "planning_spinner") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            color = TransitColors.Teal,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = s.planning,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TransitColors.Muted
-                        )
-                    }
-                }
-            } else if (journeys.isNotEmpty()) {
                 items(
-                    items = journeys,
+                    items = otherJourneys,
                     key = { it.id },
                     contentType = { "ride_option_row" }
                 ) { journey ->
-                    val isSelected = journey.id == selected?.id
                     ModernRideOptionRow(
                         journey = journey,
                         s = s,
                         mr = mr,
-                        selected = isSelected,
+                        selected = journey.id == selected?.id,
                         onSelect = { vm.selectJourney(journey.id) }
                     )
                 }
-            } else {
+            } else if (!st.planning && journeys.isEmpty()) {
                 val plan = st.planResult
                 if (plan != null && plan.noJourneyReason != NoJourneyReason.NONE) {
                     item(key = "empty_state", contentType = "empty_state") {
@@ -2848,6 +2837,9 @@ private fun OptionsStepSheet(
             },
             onDismiss = { showTimeDialog = false }
         )
+    }
+    if (showTimetable) {
+        BusTimetable(onDismiss = { showTimetable = false }, mr = mr)
     }
 }
 
@@ -3387,11 +3379,18 @@ private fun ModernRideOptionRow(
 }
 
 // =========================================================================
-// USP: ALL-APPS PRICE COMPARISON (Bus · Your vehicle · Rapido · Ola · Uber)
+// DEPARTURE TIME, BUS OPTIONS, OWN-VEHICLE COST
 // =========================================================================
 
-private const val ALL_APPS_VISIBLE_COUNT = 4
 private val VehiclePresetChoices: List<VehiclePreset> = VehiclePreset.values().toList()
+
+private fun isDepartingNow(req: JourneyRequest, todayIso: String): Boolean {
+    if (req.timeMode != TimeMode.DEPART_AT) return false
+    if (req.travelDate != todayIso) return false
+    val now = LocalTime.now(ZoneId.of("Asia/Kolkata"))
+    val nowMin = now.hour * 60 + now.minute
+    return kotlin.math.abs(req.timeMinutesOfDay - nowMin) <= 1
+}
 
 private fun formatKmpl(value: Double): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
@@ -3428,207 +3427,21 @@ private fun presetPillLabel(preset: VehiclePreset, mr: Boolean): String {
     else "$name · ${formatKmpl(preset.defaultKmPerLitre)}"
 }
 
-private fun providerForRide(kind: RideOptionKind): TransitProvider = when (kind) {
-    RideOptionKind.SMART_CITY_BUS -> TransitProvider.SMART_CITY_BUS
-    RideOptionKind.OWN_VEHICLE -> TransitProvider.OWN_VEHICLE
-    RideOptionKind.RAPIDO_BIKE, RideOptionKind.RAPIDO_AUTO -> TransitProvider.RAPIDO
-    RideOptionKind.UBER_AUTO -> TransitProvider.UBER
-    RideOptionKind.OLA_AUTO, RideOptionKind.CAB -> TransitProvider.OLA_AUTO
-}
-
-private fun ridePriceText(option: RideComparisonOption): String =
+private fun ownVehiclePriceText(option: RideComparisonOption): String =
     if (option.minFareInr == option.maxFareInr) "₹${option.minFareInr}"
     else "₹${option.minFareInr}–${option.maxFareInr}"
 
-private fun rideMetaLine(option: RideComparisonOption, s: Strings, mr: Boolean, isWinner: Boolean): String {
-    val estimatePrefix = if (option.isEstimate && option.kind != RideOptionKind.OWN_VEHICLE) "~" else ""
-    val duration = estimatePrefix + s.minutes(option.etaMinutes) + " · ${option.averageKmh} km/h"
-    val tag = when (option.kind) {
-        RideOptionKind.SMART_CITY_BUS -> {
-            val timeEst = option.noteEn.contains("time est.")
-            when {
-                mr && timeEst -> "अधिकृत टप्पा दर · वेळ अंदाजे"
-                mr -> "अधिकृत टप्पा दर"
-                timeEst -> "Official slab · time est."
-                else -> "Official slab"
-            }
-        }
-        RideOptionKind.OWN_VEHICLE -> {
-            val note = if (mr) option.noteMr else option.noteEn
-            var base = note.substringBefore(" — ").substringBefore(" · ")
-            if (!mr) base = base.replace(" petrol at ", " · ")
-            val savings = if (isWinner) null else if (mr) option.savingsNoteMr else option.savingsNoteEn
-            listOfNotNull(base.takeIf { it.isNotBlank() }, savings).joinToString(" · ")
-        }
-        else -> if (mr) "अंदाजे · अ‍ॅपमध्ये थेट दर तपासा" else "Est. · check live fare in app"
-    }
-    return if (tag.isBlank()) duration else "$duration · $tag"
+private fun ownVehicleMetaLine(option: RideComparisonOption, s: Strings, mr: Boolean): String {
+    val note = if (mr) option.noteMr else option.noteEn
+    var base = note.substringBefore(" — ").substringBefore(" · ")
+    if (!mr) base = base.replace(" petrol at ", " · ")
+    val duration = s.minutes(option.etaMinutes)
+    return listOfNotNull(duration, base.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
-/** Savings headline for the #1 best-economics row (engine note first, else delta vs runner-up). */
-private fun winnerSavingsText(options: List<RideComparisonOption>, mr: Boolean): String? {
-    val winner = options.firstOrNull() ?: return null
-    val engineNote = if (mr) winner.savingsNoteMr else winner.savingsNoteEn
-    if (!engineNote.isNullOrBlank() && !engineNote.startsWith("Bus saves") && !engineNote.startsWith("बसने")) {
-        return engineNote
-    }
-    val runnerUp = options.getOrNull(1) ?: return null
-    val delta = runnerUp.minFareInr - winner.minFareInr
-    if (delta <= 0) return null
-    val runnerName = if (mr) runnerUp.titleMr else runnerUp.titleEn
-    return if (mr) "$runnerName पेक्षा ₹$delta कमी" else "₹$delta less than $runnerName"
-}
-
-@Composable
-private fun AllAppsPriceComparisonSection(
-    options: List<RideComparisonOption>,
-    vehicle: UserVehicleProfile,
-    s: Strings,
-    mr: Boolean,
-    showAll: Boolean,
-    onToggleShowAll: () -> Unit,
-    vehiclePickerOpen: Boolean,
-    onToggleVehiclePicker: () -> Unit,
-    onPickVehicle: (VehiclePreset) -> Unit,
-    onOptionClick: (RideComparisonOption) -> Unit,
-    onOpenOla: () -> Unit,
-    onOpenUber: () -> Unit
-) {
-    val winnerSavings = remember(options, mr) { winnerSavingsText(options, mr) }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // Header: title + subtitle (left) · vehicle chip (right)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Text(
-                    text = if (mr) "सर्वोत्तम दर · सर्व अ‍ॅप्स" else "Compare fares",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.3).sp
-                    ),
-                    color = TransitColors.Obsidian,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (mr) "सर्वात स्वस्त प्रथम · समान मार्ग" else "Estimates · lowest first",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = TransitColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            VehicleChip(
-                vehicle = vehicle,
-                mr = mr,
-                open = vehiclePickerOpen,
-                onClick = onToggleVehiclePicker
-            )
-        }
-
-        // Inline 1-row vehicle preset selector (no screen change)
-        AnimatedVisibility(
-            visible = vehiclePickerOpen,
-            enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
-            exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeOut(tween(120))
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                VehiclePresetChoices.forEach { preset ->
-                    FilterChipPill(
-                        label = presetPillLabel(preset, mr),
-                        selected = preset == vehicle.preset
-                    ) { onPickVehicle(preset) }
-                }
-            }
-        }
-
-        // Cheapest-first app price rows
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = TransitColors.Card,
-            border = BorderStroke(1.dp, TransitColors.Border),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                options.forEachIndexed { index, option ->
-                    val row: @Composable () -> Unit = {
-                        Column(Modifier.fillMaxWidth()) {
-                            if (index > 0) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 58.dp),
-                                    thickness = 0.75.dp,
-                                    color = TransitColors.SurfaceSubtle
-                                )
-                            }
-                            AppPriceRow(
-                                option = option,
-                                isWinner = index == 0 && options.size > 1,
-                                winnerSavings = if (index == 0) winnerSavings else null,
-                                s = s,
-                                mr = mr,
-                                onClick = { onOptionClick(option) },
-                                onOpenOla = onOpenOla,
-                                onOpenUber = onOpenUber
-                            )
-                        }
-                    }
-                    if (index < ALL_APPS_VISIBLE_COUNT) {
-                        row()
-                    } else {
-                        AnimatedVisibility(
-                            visible = showAll,
-                            enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
-                            exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeOut(tween(120))
-                        ) { row() }
-                    }
-                }
-
-                if (options.size > ALL_APPS_VISIBLE_COUNT) {
-                    HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 40.dp)
-                            .clickable(role = Role.Button, onClick = onToggleShowAll)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = if (showAll) {
-                                if (mr) "कमी दाखवा" else "Show fewer"
-                            } else {
-                                if (mr) "सर्व ${options.size} पर्याय दाखवा" else "Show all ${options.size} options"
-                            },
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = TransitColors.Teal
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
+private fun busFareText(option: BusOption): String =
+    if (option.fareMinInr == option.fareMaxInr) "₹${option.fareMinInr}"
+    else "₹${option.fareMinInr}–${option.fareMaxInr}"
 
 @Composable
 private fun VehicleChip(
@@ -3653,7 +3466,7 @@ private fun VehicleChip(
         shape = RoundedCornerShape(12.dp),
         color = bg,
         modifier = Modifier
-            .heightIn(min = 34.dp)
+            .heightIn(min = 44.dp)
             .semantics {
                 contentDescription = if (mr) "तुमचे वाहन: $label" else "Your vehicle: $label"
                 this.selected = open
@@ -3685,207 +3498,299 @@ private fun VehicleChip(
 }
 
 @Composable
-private fun AppPriceRow(
-    option: RideComparisonOption,
-    isWinner: Boolean,
-    winnerSavings: String?,
+private fun DepartureTimeControl(
+    req: JourneyRequest,
     s: Strings,
-    mr: Boolean,
-    onClick: () -> Unit,
-    onOpenOla: () -> Unit,
-    onOpenUber: () -> Unit
+    departingNow: Boolean,
+    onOpenTime: () -> Unit,
+    onResetNow: () -> Unit
 ) {
-    val title = if (mr) option.titleMr else option.titleEn
-    val meta = remember(option, mr, isWinner, s) { rideMetaLine(option, s, mr, isWinner) }
-    val price = ridePriceText(option)
-    val provider = providerForRide(option.kind)
-    val isInApp = option.kind == RideOptionKind.SMART_CITY_BUS || option.kind == RideOptionKind.OWN_VEHICLE
-    val isCab = option.kind == RideOptionKind.CAB
-
+    val prefix = when {
+        departingNow -> s.departNow
+        req.timeMode == TimeMode.ARRIVE_BY -> s.arriveBy
+        else -> s.departAt
+    }
+    val label = "$prefix · ${formatMinutesOfDay(req.timeMinutesOfDay)}"
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (isWinner) TransitColors.TealTint else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {
-                contentDescription = buildString {
-                    append(title).append(". ").append(price).append(". ").append(meta).append('.')
-                    if (isWinner) append(if (mr) " सर्वोत्तम." else " Best value.")
-                    winnerSavings?.let { append(' ').append(it).append('.') }
-                }
-            }
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ProviderLogoBadge(provider = provider, size = 36.dp)
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+        Surface(
+            onClick = onOpenTime,
+            shape = RoundedCornerShape(12.dp),
+            color = TransitColors.Card,
+            border = BorderStroke(1.dp, TransitColors.Border),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp)
+                .semantics { contentDescription = label }
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.2).sp
-                ),
-                color = TransitColors.Obsidian,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (isWinner) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = if (mr) "सर्वोत्तम" else "Best value",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.2.sp
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(TransitColors.Teal)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                    if (winnerSavings != null) {
-                        Text(
-                            text = winnerSavings,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = TransitColors.TealDark,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 11.5.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = TransitColors.Muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            PriceWithProviderBadge(
-                priceText = price,
-                provider = provider,
-                secondaryProvider = if (isCab) TransitProvider.UBER else null,
-                fontSize = 16.sp,
-                color = if (isWinner) TransitColors.TealDark else TransitColors.Obsidian
-            )
-            if (isCab) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    RideLaunchChip(label = "Ola", onClick = onOpenOla)
-                    RideLaunchChip(label = "Uber", onClick = onOpenUber)
-                }
-            } else {
-                RideActionBadge(
-                    text = if (isInApp) {
-                        if (mr) "सुरू करा" else "Start"
-                    } else {
-                        if (mr) "उघडा" else "Open"
-                    },
-                    external = !isInApp,
-                    emphasized = isWinner
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = TransitIcons.Clock,
+                    contentDescription = null,
+                    tint = TransitColors.Teal,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                    color = TransitColors.Obsidian,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = s.changePlace,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TransitColors.Teal
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun RideActionBadge(text: String, external: Boolean, emphasized: Boolean) {
-    val bg = if (emphasized) TransitColors.Obsidian else TransitColors.SurfaceSubtle
-    val fg = if (emphasized) Color.White else TransitColors.Obsidian
-    val accent = if (emphasized) TransitColors.OlaLime else TransitColors.Teal
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        if (!external) {
-            Icon(
-                imageVector = TransitIcons.PlayArrow,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(11.dp)
-            )
-        }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            color = fg,
-            maxLines = 1
-        )
-        if (external) {
-            Icon(
-                imageVector = TransitIcons.OpenInNew,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(11.dp)
-            )
+        if (!departingNow) {
+            TextButton(
+                onClick = onResetNow,
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .semantics { contentDescription = s.resetToNow }
+            ) {
+                Text(s.departNow, color = TransitColors.Teal, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
 
 @Composable
-private fun RideLaunchChip(label: String, onClick: () -> Unit) {
+private fun BusOptionCard(
+    option: BusOption,
+    s: Strings,
+    mr: Boolean,
+    selected: Boolean,
+    onSelect: () -> Unit
+) {
+    val stop = if (mr) option.boardStopNameMr else option.boardStopNameEn
+    val access = when {
+        option.accessMinutes <= 0 -> s.atStop
+        option.accessByAuto -> s.accessAuto(option.accessMinutes)
+        else -> s.accessWalk(option.accessMinutes)
+    }
+    val depart = formatMinutesOfDay(option.departMinutes)
+    val arrive = formatMinutesOfDay(option.arriveMinutes)
+    val fare = busFareText(option)
+    val title = s.busNumbers(option.routeNumbers)
+    val estimate = if (option.timesEstimated) s.estimatedShort else null
+    val rowBg by animateColorAsState(
+        targetValue = if (selected) SelectedRowTint else TransitColors.Card,
+        animationSpec = tween(180),
+        label = "busRowBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) TransitColors.Teal else TransitColors.Border,
+        animationSpec = tween(180),
+        label = "busRowBorder"
+    )
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = TransitColors.SurfaceSubtle,
+        onClick = onSelect,
+        shape = RoundedCornerShape(16.dp),
+        color = rowBg,
+        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
         modifier = Modifier
-            .heightIn(min = 24.dp)
-            .semantics { contentDescription = "Open $label" }
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append(title).append(". ").append(depart)
+                    if (estimate != null) append(" ").append(estimate)
+                    append(". ").append(s.boardAtStop).append(" ").append(stop)
+                    append(" · ").append(access)
+                    append(". ").append(s.arriveWord).append(" ").append(arrive)
+                    append(". ").append(fare)
+                }
+                this.selected = selected
+            }
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            ProviderLogoBadge(provider = TransitProvider.SMART_CITY_BUS, size = 36.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = TransitColors.Obsidian,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = depart,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = TransitColors.Obsidian,
+                    maxLines = 1
+                )
+                Text(
+                    text = "${s.boardAtStop} $stop · $access",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    color = TransitColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = listOfNotNull("${s.arriveWord} $arrive", estimate).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = TransitColors.Muted,
+                    maxLines = 1
+                )
+            }
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                text = fare,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFeatureSettings = "tnum"
                 ),
-                color = TransitColors.Obsidian,
-                maxLines = 1
-            )
-            Icon(
-                imageVector = TransitIcons.OpenInNew,
-                contentDescription = null,
-                tint = TransitColors.Teal,
-                modifier = Modifier.size(11.dp)
+                color = if (selected) TransitColors.TealDark else TransitColors.Obsidian
             )
         }
     }
 }
+
+@Composable
+private fun OwnVehicleCostSection(
+    option: RideComparisonOption?,
+    vehicle: UserVehicleProfile,
+    s: Strings,
+    mr: Boolean,
+    vehiclePickerOpen: Boolean,
+    onToggleVehiclePicker: () -> Unit,
+    onPickVehicle: (VehiclePreset) -> Unit,
+    onStart: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = s.yourVehicleTitle,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = TransitColors.Obsidian,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            VehicleChip(
+                vehicle = vehicle,
+                mr = mr,
+                open = vehiclePickerOpen,
+                onClick = onToggleVehiclePicker
+            )
+        }
+        AnimatedVisibility(
+            visible = vehiclePickerOpen,
+            enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
+            exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeOut(tween(120))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VehiclePresetChoices.forEach { preset ->
+                    FilterChipPill(
+                        label = presetPillLabel(preset, mr),
+                        selected = preset == vehicle.preset
+                    ) { onPickVehicle(preset) }
+                }
+            }
+        }
+        if (option != null) {
+            val title = if (mr) option.titleMr else option.titleEn
+            val meta = ownVehicleMetaLine(option, s, mr)
+            val price = ownVehiclePriceText(option)
+            Surface(
+                onClick = onStart,
+                shape = RoundedCornerShape(18.dp),
+                color = TransitColors.Card,
+                border = BorderStroke(1.dp, TransitColors.Border),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = "$title. $price. $meta."
+                    }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ProviderLogoBadge(provider = TransitProvider.OWN_VEHICLE, size = 36.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = TransitColors.Obsidian,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                            color = TransitColors.Muted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = price,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = TransitColors.Obsidian
+                    )
+                }
+            }
+        }
+    }
+}
+
 
 // =========================================================================
 // SHARED HELPER COMPONENTS (Filters, Empty States, Dialogs, Banners)
