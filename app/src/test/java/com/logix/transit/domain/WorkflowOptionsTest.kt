@@ -50,6 +50,25 @@ class WorkflowOptionsTest {
         dataset.placesById[placeId] ?: error("Missing required place '$placeId' in bundled dataset")
 
     @Test
+    fun publishedTimetableUsesDirectionalTerminalWindowsAndExcludesUnmatchedCorridors() {
+        val rows = readAssetJson("ascdcl-service.txt").lines().filter { it.isNotBlank() }
+        assertEquals(56, rows.size)
+        val services = TransitRepository.publishedServices(dataset.routes, rows)
+        assertEquals(8, services.size)
+        val outbound = services.single { it.routeNumber == "23" && it.orderedStopIds.first() == "stop_railway_station" }
+        assertEquals(456, outbound.firstBusMinutes)
+        assertEquals(1186, outbound.lastBusMinutes)
+        assertEquals(46, outbound.headwayMinutes)
+        assertEquals(410, services.single { it.routeNumber == "23" && it != outbound }.firstBusMinutes)
+        assertTrue(TransitRepository.publishedServices(dataset.routes, emptyList()).isEmpty())
+        val request = JourneyRequest(originPlaceId = "place_railway_station",
+            destinationPlaceId = "place_prozone_mall", timeMinutesOfDay = 23 * 60,
+            allowedModes = setOf(TransitMode.WALK, TransitMode.BUS))
+        val actual = JourneyPlanner(dataset.copy(routes = services)).plan(request)
+        assertTrue(actual.journeys.none { j -> j.legs.any { it is JourneyLeg.BusLeg } })
+    }
+
+    @Test
     fun railwayStationToProzoneMall_returnsDistinctOptionsAcrossAllThreeSimplifiedFilters() {
         val origin = requirePlace("place_railway_station")
         val destination = requirePlace("place_prozone_mall")

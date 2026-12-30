@@ -1,8 +1,6 @@
 package com.logix.transit.ui
 
 import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,129 +12,51 @@ object ExternalRideLauncher {
     private const val OLA_PACKAGE = "com.olacabs.customer"
     private const val UBER_PACKAGE = "com.ubercab"
     private const val RAPIDO_PACKAGE = "com.rapido.passenger"
-    private const val GOOGLE_MAPS_PACKAGE = "com.google.android.apps.maps"
+    fun installed(context: Context, provider: TransitProvider): Boolean {
+        val pkg = when (provider) {
+            TransitProvider.OLA_AUTO -> OLA_PACKAGE
+            TransitProvider.UBER -> UBER_PACKAGE
+            TransitProvider.RAPIDO -> RAPIDO_PACKAGE
+            else -> return false
+        }
+        return context.packageManager.getLaunchIntentForPackage(pkg) != null
+    }
 
-    fun openOla(context: Context, origin: Place?, destination: Place?): Boolean {
-        val nativeParams = buildList {
-            if (origin != null) {
-                add("lat=${origin.lat}")
-                add("lng=${origin.lon}")
-            }
-            if (destination != null) {
-                add("drop_lat=${destination.lat}")
-                add("drop_lng=${destination.lon}")
-            }
-            add("landing_page=bk")
+    private fun openRide(context: Context, pkg: String, name: String, origin: Place?, destination: Place?,
+                         link: (Place, Place) -> Uri): Boolean {
+        if (origin == null || destination == null || origin.id == destination.id) {
+            showFallbackToast(context, "Choose a pickup and a different destination.")
+            return false
         }
-        val nativeUri = Uri.parse("olacabs://app/launch?${nativeParams.joinToString("&")}")
-        val nativeIntent = Intent(Intent.ACTION_VIEW, nativeUri).apply {
-            setPackage(OLA_PACKAGE)
-        }
-        if (isResolvable(context, nativeIntent) && launchIntent(context, nativeIntent)) {
-            return true
-        }
-
-        val webParams = buildList {
-            if (origin != null) {
-                add("lat=${origin.lat}")
-                add("lng=${origin.lon}")
-            }
-            if (destination != null) {
-                add("drop_lat=${destination.lat}")
-                add("drop_lng=${destination.lon}")
-            }
-        }
-        val webUrl = if (webParams.isEmpty()) {
-            "https://book.olacabs.com/"
-        } else {
-            "https://book.olacabs.com/?${webParams.joinToString("&")}"
-        }
-        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webUrl))
-        if (launchIntent(context, webIntent)) {
-            return true
-        }
-
-        showFallbackToast(context, "Unable to open Ola on this device")
+        val intent = Intent(Intent.ACTION_VIEW, link(origin, destination)).setPackage(pkg)
+        if (isResolvable(context, intent) && launchIntent(context, intent)) return true
+        showFallbackToast(context, "No compatible $name app installed.")
         return false
     }
 
-    fun openUber(context: Context, origin: Place?, destination: Place?): Boolean {
-        val query = buildUberQuery(origin, destination)
-        val nativeUri = Uri.parse("uber://?$query")
-        val nativeIntent = Intent(Intent.ACTION_VIEW, nativeUri).apply {
-            setPackage(UBER_PACKAGE)
-        }
-        if (isResolvable(context, nativeIntent) && launchIntent(context, nativeIntent)) {
-            return true
-        }
-
-        val webUri = Uri.parse("https://m.uber.com/ul/?$query")
-        val webIntent = Intent(Intent.ACTION_VIEW, webUri)
-        if (launchIntent(context, webIntent)) {
-            return true
+    fun openOla(context: Context, origin: Place?, destination: Place?): Boolean =
+        openRide(context, OLA_PACKAGE, "Ola", origin, destination) { a, b ->
+            Uri.parse("olacabs://app/launch").buildUpon()
+                .appendQueryParameter("lat", a.lat.toString()).appendQueryParameter("lng", a.lon.toString())
+                .appendQueryParameter("drop_lat", b.lat.toString()).appendQueryParameter("drop_lng", b.lon.toString())
+                .appendQueryParameter("category", "auto").appendQueryParameter("landing_page", "bk")
+                .apply {
+                    val affiliate = com.logix.transit.BuildConfig.OLA_XAPP_TOKEN
+                    if (affiliate.isNotBlank()) appendQueryParameter("utm_source", affiliate)
+                }.build()
         }
 
-        showFallbackToast(context, "Unable to open Uber on this device")
-        return false
-    }
-
-    fun openRapido(context: Context, origin: Place?, destination: Place?): Boolean {
-        val dropLabel = destination?.nameEn?.trim().orEmpty()
-        val rapidoParams = buildList {
-            if (origin != null) {
-                add("pickup_lat=${origin.lat}")
-                add("pickup_lng=${origin.lon}")
-                val pickupName = origin.nameEn.trim()
-                if (pickupName.isNotEmpty()) {
-                    add("pickup_name=${Uri.encode(pickupName)}")
-                }
-            }
-            if (destination != null) {
-                add("drop_lat=${destination.lat}")
-                add("drop_lng=${destination.lon}")
-                if (dropLabel.isNotEmpty()) {
-                    add("drop_name=${Uri.encode(dropLabel)}")
-                }
-            }
+    fun openUber(context: Context, origin: Place?, destination: Place?): Boolean =
+        openRide(context, UBER_PACKAGE, "Uber", origin, destination) { a, b ->
+            Uri.parse("uber://?${buildUberQuery(a, b)}")
         }
 
-        val nativeUrl = if (rapidoParams.isEmpty()) {
-            "rapido://open"
-        } else {
-            "rapido://open?${rapidoParams.joinToString("&")}"
+    // Rapido handles Android geo destinations. It chooses pickup and service in its own UI.
+    fun openRapido(context: Context, origin: Place?, destination: Place?): Boolean =
+        openRide(context, RAPIDO_PACKAGE, "Rapido", origin, destination) { _, b ->
+            val coords = "${b.lat},${b.lon}"
+            Uri.parse("geo:$coords?q=$coords(${Uri.encode(b.nameEn)})")
         }
-        val nativeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(nativeUrl)).apply {
-            setPackage(RAPIDO_PACKAGE)
-        }
-        if (isResolvable(context, nativeIntent)) {
-            if (dropLabel.isNotEmpty()) {
-                copyToClipboard(context, "Drop location", dropLabel)
-            }
-            if (launchIntent(context, nativeIntent)) {
-                return true
-            }
-        }
-
-        val launchAppIntent = runCatching {
-            context.packageManager.getLaunchIntentForPackage(RAPIDO_PACKAGE)
-        }.getOrNull()
-        if (launchAppIntent != null) {
-            if (dropLabel.isNotEmpty()) {
-                copyToClipboard(context, "Drop location", dropLabel)
-            }
-            if (launchIntent(context, launchAppIntent)) {
-                return true
-            }
-        }
-
-        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rapido.bike/"))
-        if (launchIntent(context, webIntent)) {
-            return true
-        }
-
-        showFallbackToast(context, "Unable to open Rapido on this device")
-        return false
-    }
 
     fun openFlightsFromIxu(context: Context, destinationLabel: String? = null): Boolean {
         val cleaned = destinationLabel?.trim().orEmpty()
@@ -160,35 +80,6 @@ object ExternalRideLauncher {
         }
 
         showFallbackToast(context, "Unable to open Google Flights on this device")
-        return false
-    }
-
-    fun openGoogleMaps(context: Context, origin: Place?, destination: Place?): Boolean {
-        val params = buildList {
-            add("api=1")
-            if (origin != null) {
-                add("origin=${origin.lat},${origin.lon}")
-            }
-            if (destination != null) {
-                add("destination=${destination.lat},${destination.lon}")
-            }
-            add("travelmode=transit")
-        }
-        val uri = Uri.parse("https://www.google.com/maps/dir/?${params.joinToString("&")}")
-
-        val mapsIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-            setPackage(GOOGLE_MAPS_PACKAGE)
-        }
-        if (isResolvable(context, mapsIntent) && launchIntent(context, mapsIntent)) {
-            return true
-        }
-
-        val webIntent = Intent(Intent.ACTION_VIEW, uri)
-        if (launchIntent(context, webIntent)) {
-            return true
-        }
-
-        showFallbackToast(context, "Unable to open Google Maps on this device")
         return false
     }
 
@@ -250,13 +141,6 @@ object ExternalRideLauncher {
     private fun showFallbackToast(context: Context, message: String) {
         runCatching {
             Toast.makeText(context.applicationContext ?: context, message, Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun copyToClipboard(context: Context, label: String, text: String) {
-        runCatching {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
         }
     }
 }

@@ -1486,7 +1486,7 @@ private fun AutoTimelineRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ProviderLogoBadge(
-                        provider = TransitProvider.OLA_AUTO,
+                        provider = TransitProvider.AUTO,
                         size = 18.dp
                     )
                     Text(

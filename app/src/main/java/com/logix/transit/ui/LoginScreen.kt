@@ -94,7 +94,7 @@ private val MaharashtraVehicleOptions = listOf(
     OnboardingVehicleOption(VehiclePreset.NONE, "No vehicle", "वाहन नाही", "Bus & apps"),
     OnboardingVehicleOption(VehiclePreset.COMMUTER_BIKE, "Activa / Splendor", "अ‍ॅक्टिव्हा / स्प्लेंडर", "58 km/L"),
     OnboardingVehicleOption(VehiclePreset.MOTORCYCLE_150, "Pulsar / Shine", "पल्सर / शाईन", "38 km/L"),
-    OnboardingVehicleOption(VehiclePreset.EV_SCOOTER, "EV Scooter", "ईव्ही स्कूटर", "₹0.35/km"),
+    OnboardingVehicleOption(VehiclePreset.EV_SCOOTER, "EV Scooter", "ईव्ही स्कूटर", "EV"),
     OnboardingVehicleOption(VehiclePreset.CAR_HATCHBACK, "Swift / WagonR", "स्विफ्ट / वॅगनआर", "16 km/L"),
     OnboardingVehicleOption(VehiclePreset.HEAVY_BIKE, "Bullet / 350cc", "बुलेट / ३५० सीसी", "14 km/L"),
     OnboardingVehicleOption(VehiclePreset.SUV_V8, "Scorpio / SUV", "स्कॉर्पिओ / एसयूव्ही", "8 km/L")
@@ -329,7 +329,7 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Optional onboarding vehicle picker (Maharashtra bikes & cars for live mileage/savings comparison)
+                    // Optional vehicle for estimating trip costs.
                     val mr = lang == AppLanguage.MR
                     Text(
                         text = if (mr) "तुमचे स्वतःचे वाहन आहे का? (ऐच्छिक)" else "Your vehicle (optional)",
@@ -339,7 +339,7 @@ fun LoginScreen(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (mr) "बस व अ‍ॅप्ससोबत इंधन खर्चाची तुलना करण्यासाठी निवडा" else "Compare petrol/EV cost vs Bus, Rapido, Ola & Uber",
+                        text = if (mr) "बसचे भाडे आणि इंधन किंवा चार्जिंग खर्च यांची तुलना करा." else "Compare bus fares with fuel or charging costs.",
                         fontSize = 12.sp,
                         color = TransitColors.Muted
                     )
@@ -559,7 +559,7 @@ private fun OnboardingMvpPreview(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OnboardingMiniPill(TransitProvider.SMART_CITY_BUS, if (mr) "बस" else "Bus", Modifier.weight(1f))
-                        OnboardingMiniPill(TransitProvider.OLA_AUTO, if (mr) "ऑटो" else "Auto", Modifier.weight(1f))
+                        OnboardingMiniPill(TransitProvider.AUTO, if (mr) "ऑटो" else "Auto", Modifier.weight(1f))
                         OnboardingMiniPill(TransitProvider.FLIGHT_IXU, "IXU", Modifier.weight(1f))
                     }
                 }
@@ -567,7 +567,7 @@ private fun OnboardingMvpPreview(
         } else {
             // MVP 2: Interactive Multi-App & Own-Vehicle Economics Comparison
             Text(
-                text = if (mr) "सर्व अ‍ॅप्स व इंधन खर्च एकाच ठिकाणी" else "Compare Bus, your bike & ride apps.",
+                text = if (mr) "बस की स्वतःचे वाहन?" else "Take the bus or drive?",
                 fontSize = 22.sp,
                 lineHeight = 28.sp,
                 fontWeight = FontWeight.Bold,
@@ -575,18 +575,19 @@ private fun OnboardingMvpPreview(
                 color = TransitColors.Obsidian
             )
             Text(
-                text = if (mr) "स्मार्ट सिटी बस, स्वतःचे वाहन (पेट्रोल/EV), रॅपिडो, ओला आणि उबरची एका नजरेत तुलना करा व थेट अ‍ॅप उघडा." else "See Smart City Bus, your vehicle fuel cost, Rapido, Ola & Uber side-by-side — then jump straight into any app.",
+                text = if (mr) "बसचे अंदाजित भाडे आणि इंधन खर्च यांची तुलना करा. सध्याचे भाडे पाहण्यासाठी रॅपिडो, ओला किंवा उबर उघडा." else "Compare estimated bus fares with your fuel costs. Open Rapido, Ola or Uber to check the current fare.",
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
                 color = TransitColors.Muted
             )
 
-            // Interactive tappable mini economics preview (Railway Station -> Prozone Mall ~6.8 km)
+            // Preview how each cost is obtained.
             val rows = listOf(
-                Triple(TransitProvider.SMART_CITY_BUS, if (mr) "स्मार्ट सिटी बस · ३५ मि." else "Smart City Bus · 35 min", "₹15"),
-                Triple(TransitProvider.OWN_VEHICLE, if (mr) "अ‍ॅक्टिव्हा (58 km/L) · १८ मि." else "Activa (58 km/L) · 18 min", "₹12"),
-                Triple(TransitProvider.RAPIDO, if (mr) "रॅपिडो बाईक · १९ मि." else "Rapido Bike · 19 min", "₹45–59"),
-                Triple(TransitProvider.OLA_AUTO, if (mr) "ओला ऑटो · २२ मि." else "Ola Auto · 22 min", "₹95–125")
+                Triple(TransitProvider.SMART_CITY_BUS, if (mr) "स्मार्ट सिटी बस" else "Smart City Bus", if (mr) "अंदाजित भाडे" else "Fare estimate"),
+                Triple(TransitProvider.OWN_VEHICLE, if (mr) "माझे वाहन" else "My vehicle", if (mr) "इंधन खर्च" else "Fuel estimate"),
+                Triple(TransitProvider.RAPIDO, "Rapido", if (mr) "अ‍ॅपमध्ये पहा" else "Check in app"),
+                Triple(TransitProvider.OLA_AUTO, "Ola", if (mr) "अ‍ॅपमध्ये पहा" else "Check in app"),
+                Triple(TransitProvider.UBER, "Uber", if (mr) "अ‍ॅपमध्ये पहा" else "Check in app")
             )
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -598,7 +599,7 @@ private fun OnboardingMvpPreview(
                     modifier = Modifier.padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    rows.forEachIndexed { idx, (provider, title, price) ->
+                    rows.forEachIndexed { idx, (provider, title, source) ->
                         val active = selectedCompareIdx == idx
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -625,7 +626,7 @@ private fun OnboardingMvpPreview(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = price,
+                                    text = source,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (active) TransitColors.Teal else TransitColors.Obsidian

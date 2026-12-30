@@ -45,6 +45,7 @@ private val OwnVehicleSlate = Color(0xFF0F172A)
 private const val SquircleRadiusRatio = 0.28f
 
 enum class TransitProvider {
+    AUTO,
     SMART_CITY_BUS,
     OLA_AUTO,
     RAPIDO,
@@ -278,7 +279,7 @@ fun ProviderLogoBadge(
                         }
                     }
 
-                    TransitProvider.OWN_VEHICLE -> {
+                    TransitProvider.AUTO, TransitProvider.OWN_VEHICLE -> {
                         onDrawBehind {
                             drawRoundRect(
                                 color = OwnVehicleSlate,
@@ -293,6 +294,12 @@ fun ProviderLogoBadge(
         contentAlignment = Alignment.Center
     ) {
         when (provider) {
+            TransitProvider.AUTO -> Icon(
+                imageVector = TransitIcons.Auto,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(size * 0.72f)
+            )
             TransitProvider.WALK -> Icon(
                 imageVector = TransitIcons.Walk,
                 contentDescription = null,
@@ -321,7 +328,7 @@ fun ProviderLogoBadge(
 
 /**
  * Compact price readout paired with the transport provider's brand badge (plus an optional
- * secondary badge for multimodal Bus + Ola Auto combinations).
+ * secondary badge for multimodal bus and auto combinations).
  */
 @Composable
 fun PriceWithProviderBadge(
@@ -368,7 +375,8 @@ fun PriceWithProviderBadge(
 fun primaryProviderFor(journey: Journey): TransitProvider {
     val hasBus = journey.legs.any { it is JourneyLeg.BusLeg }
     return when {
-        journey.usesAutoEstimate && !hasBus -> TransitProvider.OLA_AUTO
+        journey.id == "own_vehicle" -> TransitProvider.OWN_VEHICLE
+        !hasBus && journey.legs.any { it is JourneyLeg.AutoLeg } -> TransitProvider.AUTO
         hasBus -> TransitProvider.SMART_CITY_BUS
         else -> TransitProvider.WALK
     }
@@ -377,5 +385,5 @@ fun primaryProviderFor(journey: Journey): TransitProvider {
 fun secondaryProviderFor(journey: Journey): TransitProvider? {
     val hasBus = journey.legs.any { it is JourneyLeg.BusLeg }
     val hasAuto = journey.legs.any { it is JourneyLeg.AutoLeg }
-    return if (hasBus && hasAuto) TransitProvider.OLA_AUTO else null
+    return if (hasBus && hasAuto) TransitProvider.AUTO else null
 }

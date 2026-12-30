@@ -1616,9 +1616,9 @@ private fun SearchStepSheet(
                     modifier = Modifier.weight(1f)
                 )
                 ServiceModeTile(
-                    label = if (mr) "ओला ऑटो" else "Ola Auto",
+                    label = if (mr) "ऑटो" else "Auto",
                     icon = TransitIcons.Auto,
-                    provider = TransitProvider.OLA_AUTO,
+                    provider = TransitProvider.AUTO,
                     featured = false,
                     onClick = {
                         focusManager.clearFocus()
@@ -2358,7 +2358,7 @@ private fun OptionsStepSheet(
                                     vm.toggleMode(TransitMode.WALK)
                                 }
                                 FilterChipPill(
-                                    label = if (mr) "ओला ऑटो / ऑटो" else "Ola Auto / Auto",
+                                    label = if (mr) "ऑटो" else "Auto",
                                     selected = TransitMode.AUTO_RICKSHAW in req.allowedModes
                                 ) {
                                     vm.toggleMode(TransitMode.AUTO_RICKSHAW)
@@ -2448,6 +2448,38 @@ private fun OptionsStepSheet(
                     val name = if (mr) event.titleMr.ifBlank { event.title } else event.title
                     Text("${req.travelDate} · $name · " + (if (mr) "गर्दीची शक्यता" else "Possible crowds"),
                         color = TransitColors.TealDark, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (originPlace != null && destPlace != null && originPlace.id != destPlace.id &&
+                TransitMode.AUTO_RICKSHAW in req.allowedModes) {
+                item(key = "ride_apps") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(if (mr) "भाडे आणि वेळ संबंधित अॅपमध्ये तपासा" else "Check fares and times in each app",
+                            style = MaterialTheme.typography.titleSmall)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(TransitProvider.RAPIDO to "Rapido", TransitProvider.OLA_AUTO to "Ola",
+                                TransitProvider.UBER to "Uber").forEach { (provider, name) ->
+                                val installed = ExternalRideLauncher.installed(context, provider)
+                                Surface(modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                                    color = TransitColors.SurfaceSubtle, enabled = installed, onClick = {
+                                        when (provider) {
+                                            TransitProvider.RAPIDO -> ExternalRideLauncher.openRapido(context, originPlace, destPlace)
+                                            TransitProvider.OLA_AUTO -> ExternalRideLauncher.openOla(context, originPlace, destPlace)
+                                            else -> ExternalRideLauncher.openUber(context, originPlace, destPlace)
+                                        }
+                                    }) {
+                                    Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        ProviderLogoBadge(provider, size = 24.dp)
+                                        Text(name, style = MaterialTheme.typography.labelLarge)
+                                        if (!installed) Text(if (mr) "इंस्टॉल नाही" else "Not installed",
+                                            style = MaterialTheme.typography.labelSmall, color = TransitColors.Muted)
+                                    }
+                                }
+                            }
+                        }
+                        Text(if (mr) "पिकअप, गंतव्य व वाहन तपासा." else "Confirm pickup, destination and ride type before booking.",
+                            style = MaterialTheme.typography.bodySmall, color = TransitColors.Muted)
+                    }
                 }
             }
             // 4. USP — Multi-app & fuel price comparison, cheapest first, ABOVE THE FOLD
@@ -3137,7 +3169,7 @@ private fun ModernRideOptionRow(
                 val busStr = if (busNumbers.isNotEmpty()) {
                     if (mr) "बस ${busNumbers.joinToString("+")}" else "Bus ${busNumbers.joinToString("+")}"
                 } else s.bus
-                title = "$busStr + ${if (mr) "ओला ऑटो" else "Ola Auto"}"
+                title = "$busStr + ${if (mr) "ऑटो" else "Auto"}"
             }
             hasBus -> {
                 icon = TransitIcons.Bus
@@ -3147,7 +3179,7 @@ private fun ModernRideOptionRow(
             }
             hasAuto -> {
                 icon = TransitIcons.Auto
-                title = if (mr) "ओला ऑटो / ऑटो (अंदाजे)" else "Ola Auto / Auto (est.)"
+                title = if (mr) "ऑटो (अंदाजे)" else "Metered auto (estimate)"
             }
             else -> {
                 icon = TransitIcons.Walk
@@ -3548,7 +3580,7 @@ private fun AllAppsPriceComparisonSection(
                             }
                             AppPriceRow(
                                 option = option,
-                                isWinner = index == 0,
+                                isWinner = index == 0 && options.size > 1,
                                 winnerSavings = if (index == 0) winnerSavings else null,
                                 s = s,
                                 mr = mr,

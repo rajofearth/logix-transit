@@ -48,7 +48,7 @@ class RideAndFuelComparatorTest {
     @Test
     fun optionsAreSortedCheapestFirstByFareThenMaxFareThenEta() {
         val options = compare(UserVehicleProfile(VehiclePreset.CAR_HATCHBACK, kmPerLitre = 16.0))
-        assertEquals(7, options.size)
+        assertEquals(2, options.size)
         val expected = options.sortedWith(compareBy({ it.minFareInr }, { it.maxFareInr }, { it.etaMinutes }))
         assertEquals(expected, options)
         options.zipWithNext().forEach { (a, b) ->
@@ -62,30 +62,18 @@ class RideAndFuelComparatorTest {
     }
 
     @Test
-    fun busUsesOfficialStageBandWhenNoPlannerFare() {
-        val options = compare(UserVehicleProfile(VehiclePreset.NONE), busFare = null, busMin = null)
-        val bus = options.single { it.kind == RideOptionKind.SMART_CITY_BUS }
-        val roadMeters = GeoMath.estimatedRoadMeters(railwayStation, cidco)
-        assertEquals(GeoMath.lookupBusFareInr(roadMeters, farePolicy, false), bus.minFareInr)
-        assertEquals(bus.minFareInr, bus.maxFareInr)
-        assertFalse(bus.isEstimate)
-        assertTrue(bus.etaMinutes > 0)
+    fun noFallbackBusWithoutPlannerFareAndDuration() {
+        val noVehicle = UserVehicleProfile(VehiclePreset.NONE)
+        assertTrue(compare(noVehicle, busFare = null).isEmpty())
+        assertTrue(compare(noVehicle, busMin = null).isEmpty())
     }
 
     @Test
-    fun rideHailingOptionsAreAlwaysEstimatesWithHonestDisclaimer() {
+    fun noProviderFaresOrTimesWithoutQuotes() {
         val options = compare(UserVehicleProfile())
-        val hailing = options.filter { it.kind in hailingKinds }
-        assertEquals(hailingKinds, hailing.map { it.kind }.toSet())
-        hailing.forEach {
-            assertTrue("${it.kind} must be estimate", it.isEstimate)
-            assertTrue(it.noteEn, it.noteEn.contains("Est."))
-            assertTrue(it.noteEn, it.noteEn.contains("check live fare in app"))
-            assertTrue(it.noteMr, it.noteMr.contains("अंदाजे"))
-            assertTrue(it.noteMr, it.noteMr.contains("थेट दर तपासा"))
-            assertTrue(it.minFareInr > 0)
-        }
+        assertTrue(options.none { it.kind in hailingKinds })
         val bus = options.single { it.kind == RideOptionKind.SMART_CITY_BUS }
+        assertTrue(bus.savingsNoteEn == null && bus.savingsNoteMr == null)
         assertFalse(bus.isEstimate)
         assertEquals(20, bus.minFareInr)
         assertEquals(35, bus.etaMinutes)
@@ -137,20 +125,18 @@ class RideAndFuelComparatorTest {
         val own = options.single { it.kind == RideOptionKind.OWN_VEHICLE }
         assertEquals(104, own.minFareInr)
         assertEquals((600.0 / own.etaMinutes).roundToInt(), own.averageKmh)
-        val autos = options.filter { it.kind.name.endsWith("_AUTO") }
-        assertEquals(3, autos.size)
-        assertEquals(1, autos.map { Triple(it.minFareInr, it.maxFareInr, it.etaMinutes) }.distinct().size)
+        assertEquals(1, options.size)
     }
 
     @Test
     fun groupPaysPerRiderOnBusAndOnlySeesOptionsWithEnoughSeats() {
         fun group(count: Int) = RideAndFuelComparator.compare(
             railwayStation, cidco, farePolicy, UserVehicleProfile(VehiclePreset.COMMUTER_BIKE),
-            cheapestBusFareInr = 15, partySize = count
+            cheapestBusFareInr = 15, cheapestBusDurationMin = 35, partySize = count
         )
         assertTrue(group(2).none { it.kind == RideOptionKind.RAPIDO_BIKE })
         assertTrue(group(3).none { it.kind == RideOptionKind.OWN_VEHICLE })
-        assertEquals(setOf(RideOptionKind.SMART_CITY_BUS, RideOptionKind.CAB), group(4).map { it.kind }.toSet())
+        assertEquals(setOf(RideOptionKind.SMART_CITY_BUS), group(4).map { it.kind }.toSet())
         val bus = group(5).single()
         assertEquals(RideOptionKind.SMART_CITY_BUS, bus.kind)
         assertEquals(75, bus.minFareInr)
@@ -160,6 +146,6 @@ class RideAndFuelComparatorTest {
     fun nonePresetOmitsOwnVehicle() {
         val options = compare(UserVehicleProfile(VehiclePreset.NONE))
         assertTrue(options.none { it.kind == RideOptionKind.OWN_VEHICLE })
-        assertEquals(6, options.size)
+        assertEquals(1, options.size)
     }
 }

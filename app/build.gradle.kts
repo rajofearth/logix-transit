@@ -16,6 +16,9 @@ android {
         applicationId = "com.logix.transit"
         minSdk = 26
         targetSdk = 36
+        val olaToken = providers.gradleProperty("OLA_XAPP_TOKEN").orNull.orEmpty()
+        require(olaToken.all { it.isLetterOrDigit() || it in "-._=" })
+        buildConfigField("String", "OLA_XAPP_TOKEN", "\"$olaToken\"")
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
