@@ -541,3 +541,12 @@ h2 {
     transition: none !important;
   }
 }
+
+video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+}
