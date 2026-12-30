@@ -207,7 +207,7 @@ fun LoginScreen(
 
                     // Editorial brand header directly on white
                     Image(
-                        painter = painterResource(id = R.drawable.ic_launcher_foreground),
+                        painter = painterResource(id = R.drawable.logo_mark),
                         contentDescription = strings.appName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

@@ -196,25 +196,28 @@ fun RouteSplash(
             val route = remember { Path() }
             val drawn = remember { Path() }
             val measure = remember { PathMeasure() }
-            Canvas(Modifier.size(width = 132.dp, height = 72.dp)) {
+            Canvas(Modifier.size(84.dp)) {
                 val ms = clock.value
                 val inset = 12.dp.toPx()
-                val start = Offset(inset, size.height - inset)
-                val end = Offset(size.width - inset, inset)
+                val start = Offset(inset, inset)
+                val end = Offset(size.width - inset, size.height - inset)
+                val bend = 22.dp.toPx()
                 route.reset()
                 route.moveTo(start.x, start.y)
-                route.cubicTo(size.width * 0.55f, start.y, size.width * 0.45f, end.y, end.x, end.y)
+                route.lineTo(start.x, end.y - bend)
+                route.quadraticTo(start.x, end.y, start.x + bend, end.y)
+                route.lineTo(end.x, end.y)
                 measure.setPath(route, false)
                 drawn.reset()
                 val line = phase(ms, 120f, 680f)
                 measure.getSegment(0f, measure.length * line, drawn, true)
-                val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val stroke = Stroke(8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 drawPath(route, TransitColors.Border, alpha = phase(ms, 0f, 200f), style = stroke)
                 if (line > 0f) drawPath(drawn, TransitColors.Teal, style = stroke)
 
                 val origin = phase(ms, 0f, 220f)
-                drawCircle(TransitColors.Obsidian, 8.dp.toPx() * origin, start)
-                drawCircle(Color.White, 3.dp.toPx() * origin, start)
+                drawCircle(TransitColors.Obsidian, 9.dp.toPx() * origin, start)
+                drawCircle(Color.White, 4.dp.toPx() * origin, start)
                 val arrive = phase(ms, 580f, 800f)
                 drawCircle(TransitColors.Teal, 10.dp.toPx() * arrive, end)
                 drawCircle(Color.White, 4.dp.toPx() * arrive, end)
