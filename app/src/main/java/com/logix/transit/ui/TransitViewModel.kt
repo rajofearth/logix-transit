@@ -5,21 +5,30 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.logix.transit.ai.ApiKeyStore
 import com.logix.transit.ai.GeminiTransitService
+import com.logix.transit.data.AccessibilityPrefs
+import com.logix.transit.data.AccessibilityPrefsStore
 import com.logix.transit.data.PlaceIndex
+import com.logix.transit.data.RouteHistoryEntry
+import com.logix.transit.data.RouteHistoryStore
 import com.logix.transit.data.TransitRepository
 import com.logix.transit.data.UserProfile
 import com.logix.transit.data.UserSessionStore
+import com.logix.transit.data.UserVehicleProfile
+import com.logix.transit.data.UserVehicleStore
 import com.logix.transit.domain.AiExplanation
 import com.logix.transit.domain.AiParseResult
 import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.CrowdContext
 import com.logix.transit.domain.CrowdHotspot
+import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.JourneyPlanner
 import com.logix.transit.domain.JourneyRequest
 import com.logix.transit.domain.LatLon
 import com.logix.transit.domain.LocalQueryParser
 import com.logix.transit.domain.Place
 import com.logix.transit.domain.PlanResult
+import com.logix.transit.domain.RideAndFuelComparator
+import com.logix.transit.domain.RideComparisonOption
 import com.logix.transit.domain.RouteObjective
 import com.logix.transit.domain.TimeMode
 import com.logix.transit.domain.TransitDataset
@@ -37,6 +46,45 @@ import kotlinx.coroutines.withContext
 enum class PickTarget { NONE, ORIGIN, DESTINATION }
 enum class AppPage { LOGIN, HOME, PROFILE }
 enum class HomeFlowStep { SEARCH, OPTIONS, ACTIVE_TRIP }
+enum class MapStyleMode { STANDARD, SATELLITE, THREE_D }
+
+enum class PresentationScenario(
+    val titleEn: String,
+    val titleMr: String,
+    val subtitleEn: String,
+    val subtitleMr: String
+) {
+    AIFF_FESTIVAL(
+        "AIFF Film Festival · Prozone Mall",
+        "AIFF चित्रपट महोत्सव · प्रोझोन मॉल",
+        "Jan 21, 2027 · 3 travellers · Scheduled event advisory",
+        "२१ जाने २०२७ · ३ प्रवासी · नियोजित कार्यक्रम सूचना"
+    ),
+    SHIV_JAYANTI(
+        "Shiv Jayanti · Kranti Chowk",
+        "शिवजयंती · क्रांती चौक",
+        "Feb 19, 2027 · Fewer event hotspots active",
+        "१९ फेब्रु २०२७ · कमी गर्दीचे मार्ग प्राधान्य"
+    ),
+    AMBEDKAR_JAYANTI(
+        "Ambedkar Jayanti · 2 Hotspots",
+        "आंबेडकर जयंती · २ गर्दीची ठिकाणे",
+        "Apr 14, 2027 · Kranti Chowk & Aurangpura",
+        "१४ एप्रिल २०२७ · क्रांती चौक व औरंगपुरा"
+    ),
+    DIWALI_SHOPPING(
+        "Diwali Shopping · Paithan Gate",
+        "दिवाळी खरेदी · पैठण गेट",
+        "Oct 29, 2027 · Market rush prior",
+        "२९ ऑक्टो २०२७ · बाजारपेठ गर्दी अंदाज"
+    ),
+    NORMAL_DAY(
+        "Normal Day (Reset)",
+        "सामान्य दिवस (रीसेट)",
+        "Today · 1 traveller · No festival alerts",
+        "आज · १ प्रवासी · कोणतीही सण सूचना नाही"
+    )
+}
 
 data class TransitUiState(
     val loading: Boolean = true,
@@ -55,18 +103,24 @@ data class TransitUiState(
     val planResult: PlanResult? = null,
     val crowdHotspots: List<CrowdHotspot> = emptyList(),
     val selectedJourneyId: String? = null,
+    val personalJourney: com.logix.transit.domain.Journey? = null,
     val detailJourneyId: String? = null,
     val explanation: AiExplanation? = null,
     val fallbackMessage: Boolean = false,
     val fallbackText: String? = null,
     val hasApiKey: Boolean = false,
     val is3dEnabled: Boolean = false,
+    val mapStyleMode: MapStyleMode = MapStyleMode.STANDARD,
     val recenterTick: Int = 0,
     val pickTarget: PickTarget = PickTarget.NONE,
     val page: AppPage = AppPage.LOGIN,
     val flowStep: HomeFlowStep = HomeFlowStep.SEARCH,
     val userProfile: UserProfile = UserProfile(),
-    val showFlightCard: Boolean = false
+    val showFlightCard: Boolean = false,
+    val userVehicle: UserVehicleProfile = UserVehicleProfile(),
+    val rideComparisons: List<RideComparisonOption> = emptyList(),
+    val routeHistory: List<RouteHistoryEntry> = emptyList(),
+    val accessibilityPrefs: AccessibilityPrefs = AccessibilityPrefs()
 )
 
 class TransitViewModel(app: Application) : AndroidViewModel(app) {
@@ -76,11 +130,28 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     val speech = SpeechController(app)
     private val keyStore = ApiKeyStore(app)
     private val sessionStore = UserSessionStore(app)
+    private val vehicleStore = UserVehicleStore(app)
+    private val historyStore = RouteHistoryStore(app)
+    private val accessibilityStore = AccessibilityPrefsStore(app)
     private val gemini = GeminiTransitService { keyStore.getApiKey() }
 
     private var index: PlaceIndex? = null
     private var planner: JourneyPlanner? = null
     private var parser: LocalQueryParser? = null
+    private var liveTime = true
+    private fun nowMinutes() = java.time.LocalTime.now(java.time.ZoneId.of("Asia/Kolkata")).let {
+        it.hour * 60 + it.minute
+    }
+    fun departNow() {
+        liveTime = true
+        replan()
+    }
+
+    fun refreshClock() {
+        val st = _state.value
+        if (st.flowStep == HomeFlowStep.OPTIONS && !st.planning && liveTime &&
+            (st.request.timeMinutesOfDay != nowMinutes() || st.request.travelDate != CrowdContext.todayIso())) replan()
+    }
     private var planJob: Job? = null
 
     private data class LoadedTransit(
@@ -91,20 +162,44 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         val destination: Place?
     )
 
+    private data class InitialStoreData(
+        val dataset: TransitDataset,
+        val hasApiKey: Boolean,
+        val userProfile: UserProfile,
+        val userVehicle: UserVehicleProfile,
+        val routeHistory: List<RouteHistoryEntry>,
+        val accessibilityPrefs: AccessibilityPrefs
+    )
+
     init {
         viewModelScope.launch {
-            val (ds, hasKey, savedProfile) = withContext(Dispatchers.IO) {
-                Triple(
-                    TransitRepository.loadFromAssets(getApplication()),
-                    keyStore.hasApiKey(),
-                    sessionStore.load()
+            val initial = withContext(Dispatchers.IO) {
+                InitialStoreData(
+                    dataset = TransitRepository.loadFromAssets(getApplication()),
+                    hasApiKey = keyStore.hasApiKey(),
+                    userProfile = sessionStore.load(),
+                    userVehicle = vehicleStore.load(),
+                    routeHistory = historyStore.load(),
+                    accessibilityPrefs = accessibilityStore.load()
                 )
             }
+            val ds = initial.dataset
+            val hasKey = initial.hasApiKey
+            val savedProfile = initial.userProfile
+            val savedAccessibility = initial.accessibilityPrefs
             _state.update {
-                val activeProfile = if (it.userProfile.isLoggedIn) it.userProfile else savedProfile
+                val baseProfile = if (it.userProfile.isLoggedIn) it.userProfile else savedProfile
+                val activeProfile = if (savedAccessibility.autoReadSteps && !baseProfile.autoReadAloud) {
+                    baseProfile.copy(autoReadAloud = true)
+                } else {
+                    baseProfile
+                }
                 it.copy(
                     hasApiKey = hasKey,
                     userProfile = activeProfile,
+                    userVehicle = initial.userVehicle,
+                    routeHistory = initial.routeHistory,
+                    accessibilityPrefs = savedAccessibility,
                     page = if (activeProfile.isLoggedIn) AppPage.HOME else AppPage.LOGIN,
                     flowStep = if (it.userProfile.isLoggedIn) it.flowStep else HomeFlowStep.SEARCH
                 )
@@ -115,9 +210,8 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                     index = idx,
                     planner = JourneyPlanner(ds),
                     parser = LocalQueryParser(ds.places),
-                    origin = idx.findById(savedProfile.defaultOriginPlaceId)
-                        ?: idx.resolveBest("Railway Station").firstOrNull(),
-                    destination = idx.resolveBest("Prozone Mall").firstOrNull()
+                    origin = null,
+                    destination = null
                 )
             }
             index = loaded.index
@@ -130,8 +224,9 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 destinationPlaceId = d?.id,
                 originLabel = o?.nameEn ?: "",
                 destinationLabel = d?.nameEn ?: "",
-                timeMinutesOfDay = 540,
-                objective = RouteObjective.CHEAPEST
+                timeMinutesOfDay = nowMinutes(),
+                objective = RouteObjective.CHEAPEST,
+                maxTransfers = if (savedAccessibility.preferDirectOnly) 0 else _state.value.request.maxTransfers
             )
             _state.update {
                 it.copy(
@@ -204,6 +299,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 request = it.request.copy(destinationPlaceId = p.id, destinationLabel = p.nameEn),
                 destinationText = p.displayName(it.request.language), destinationSuggestions = emptyList(),
                 destinationCandidates = emptyList(), pickTarget = PickTarget.NONE,
+                personalJourney = null,
                 detailJourneyId = null,
                 flowStep = HomeFlowStep.OPTIONS,
                 showFlightCard = (p.id == "place_airport")
@@ -237,12 +333,19 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     fun onMapPicked(p: LatLon) {
         val target = _state.value.pickTarget
         if (target == PickTarget.NONE) return
-        val place = index?.nearestPlace(p) ?: return
+        val ds = _state.value.dataset ?: return
+        val place = Place("pin_$target", "Map pin", "नकाशावरील ठिकाण", emptyList(),
+            "pin", p.lat, p.lon, emptyList(), "Map", CrowdContext.todayIso())
+        installPoint(ds, place)
         if (target == PickTarget.ORIGIN) selectOrigin(place) else selectDestination(place)
     }
 
     fun updateRequest(block: (JourneyRequest) -> JourneyRequest) {
-        _state.update { it.copy(request = block(it.request)) }
+        val old = _state.value.request
+        val next = block(old)
+        if (next.timeMinutesOfDay != old.timeMinutesOfDay || next.timeMode != old.timeMode || next.travelDate != old.travelDate)
+            liveTime = false
+        _state.update { it.copy(request = next) }
         replan()
     }
 
@@ -283,6 +386,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 userProfile = updated,
                 page = AppPage.LOGIN,
                 flowStep = HomeFlowStep.SEARCH,
+                personalJourney = null,
                 detailJourneyId = null,
                 showFlightCard = false
             )
@@ -296,6 +400,192 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoReadAloud(enabled: Boolean) {
         val updated = sessionStore.updatePreferences(autoReadAloud = enabled)
         _state.update { it.copy(userProfile = updated) }
+    }
+
+    fun setUserVehicle(profile: UserVehicleProfile) {
+        vehicleStore.save(profile)
+        val cur = _state.value
+        val origin = index?.findById(cur.request.originPlaceId)
+        val dest = index?.findById(cur.request.destinationPlaceId)
+        val farePolicy = planner?.dataset?.farePolicy ?: cur.dataset?.farePolicy
+        val cheapestBus = cur.planResult?.journeys
+            ?.filter { j -> !j.usesAutoEstimate && j.legs.any { it is JourneyLeg.BusLeg } }
+            ?.minByOrNull { it.fareMinInr }
+        val comparisons = if (origin != null && dest != null && origin.id != dest.id && farePolicy != null) {
+            RideAndFuelComparator.compare(
+                origin = origin.point,
+                destination = dest.point,
+                farePolicy = farePolicy,
+                vehicle = profile,
+                cheapestBusFareInr = cheapestBus?.fareMinInr,
+                cheapestBusDurationMin = cheapestBus?.totalDurationMinutes,
+                partySize = cur.request.partySize,
+                roadMeters = requireNotNull(planner).roadDistance(origin, dest),
+                includeBus = cheapestBus != null
+            ).filter { option ->
+                (option.kind == com.logix.transit.domain.RideOptionKind.SMART_CITY_BUS ||
+                    TransitMode.AUTO_RICKSHAW in cur.request.allowedModes) &&
+                    option.minFareInr <= (cur.request.maxFareInr ?: Int.MAX_VALUE)
+            }
+        } else {
+            cur.rideComparisons
+        }
+        _state.update {
+            it.copy(
+                userVehicle = profile,
+                rideComparisons = comparisons
+            )
+        }
+    }
+
+    fun setAccessibilityPrefs(prefs: AccessibilityPrefs) {
+        accessibilityStore.save(prefs)
+        setAutoReadAloud(prefs.autoReadSteps)
+        _state.update {
+            it.copy(
+                accessibilityPrefs = prefs,
+                request = it.request.copy(
+                    maxTransfers = if (prefs.preferDirectOnly) 0 else null
+                )
+            )
+        }
+        replan()
+    }
+
+    fun clearRouteHistory() {
+        historyStore.clear()
+        _state.update { it.copy(routeHistory = emptyList()) }
+    }
+
+    fun replayHistory(entry: RouteHistoryEntry) {
+        liveTime = true
+        val idx = index ?: return
+        val origin = idx.findById(entry.originId) ?: return
+        val dest = idx.findById(entry.destinationId) ?: return
+        _state.update {
+            val l = it.request.language
+            it.copy(
+                request = it.request.copy(
+                    originPlaceId = origin.id,
+                    destinationPlaceId = dest.id,
+                    originLabel = origin.nameEn,
+                    destinationLabel = dest.nameEn
+                ),
+                originText = origin.displayName(l),
+                destinationText = dest.displayName(l),
+                originSuggestions = emptyList(),
+                destinationSuggestions = emptyList(),
+                originCandidates = emptyList(),
+                destinationCandidates = emptyList(),
+                pickTarget = PickTarget.NONE,
+                personalJourney = null,
+                detailJourneyId = null,
+                page = AppPage.HOME,
+                flowStep = HomeFlowStep.OPTIONS,
+                showFlightCard = (dest.id == "place_airport")
+            )
+        }
+        replan()
+    }
+
+    fun selectBestBusJourneyAndStart() {
+        val journeys = _state.value.planResult?.journeys.orEmpty()
+        val bestBus = journeys
+            .filter { j -> !j.usesAutoEstimate && j.legs.any { it is JourneyLeg.BusLeg } }
+            .minByOrNull { it.fareMinInr }
+            ?: return
+        selectJourney(bestBus.id)
+        startSelectedTrip()
+    }
+
+    fun selectOwnVehicleAndStart() {
+        val current = _state.value
+        val option = current.rideComparisons.firstOrNull {
+            it.kind == com.logix.transit.domain.RideOptionKind.OWN_VEHICLE
+        } ?: return
+        val trip = planner?.personalTrip(current.request, option) ?: return
+        _state.update { it.copy(personalJourney = trip, detailJourneyId = trip.id, flowStep = HomeFlowStep.ACTIVE_TRIP) }
+        if (current.userProfile.autoReadAloud) speech.speakJourney(trip, lang)
+    }
+
+    /** 1-tap presentation/judge demo trigger for seasonal festival routing vs normal days. */
+    fun launchPresentationScenario(scenario: PresentationScenario) {
+        liveTime = scenario == PresentationScenario.NORMAL_DAY
+        val idx = index ?: return
+        val originId: String
+        val destId: String
+        val travelDate: String
+        val partySize: Int
+        val preferLessCrowding: Boolean
+        when (scenario) {
+            PresentationScenario.AIFF_FESTIVAL -> {
+                originId = "place_railway_station"
+                destId = "place_prozone_mall"
+                travelDate = "2027-01-21"
+                partySize = 3
+                preferLessCrowding = true
+            }
+            PresentationScenario.SHIV_JAYANTI -> {
+                originId = "place_railway_station"
+                destId = "place_cidco"
+                travelDate = "2027-02-19"
+                partySize = 1
+                preferLessCrowding = true
+            }
+            PresentationScenario.AMBEDKAR_JAYANTI -> {
+                originId = "place_railway_station"
+                destId = "place_cbs"
+                travelDate = "2027-04-14"
+                partySize = 2
+                preferLessCrowding = true
+            }
+            PresentationScenario.DIWALI_SHOPPING -> {
+                originId = "place_railway_station"
+                destId = "place_cbs"
+                travelDate = "2027-10-29"
+                partySize = 2
+                preferLessCrowding = true
+            }
+            PresentationScenario.NORMAL_DAY -> {
+                originId = "place_railway_station"
+                destId = "place_prozone_mall"
+                travelDate = CrowdContext.todayIso()
+                partySize = 1
+                preferLessCrowding = false
+            }
+        }
+        val origin = idx.findById(originId) ?: idx.resolveBest("Railway Station").firstOrNull() ?: return
+        val dest = idx.findById(destId) ?: idx.resolveBest("Prozone Mall").firstOrNull() ?: return
+        _state.update {
+            val l = it.request.language
+            it.copy(
+                request = it.request.copy(
+                    originPlaceId = origin.id,
+                    destinationPlaceId = dest.id,
+                    originLabel = origin.nameEn,
+                    destinationLabel = dest.nameEn,
+                    travelDate = travelDate,
+                    partySize = partySize,
+                    preferLessCrowding = preferLessCrowding,
+                    timeMode = TimeMode.DEPART_AT,
+                    timeMinutesOfDay = nowMinutes(),
+                    wheelchairRequired = false
+                ),
+                originText = origin.displayName(l),
+                destinationText = dest.displayName(l),
+                originSuggestions = emptyList(),
+                destinationSuggestions = emptyList(),
+                originCandidates = emptyList(),
+                destinationCandidates = emptyList(),
+                pickTarget = PickTarget.NONE,
+                personalJourney = null,
+                detailJourneyId = null,
+                page = AppPage.HOME,
+                flowStep = HomeFlowStep.OPTIONS,
+                showFlightCard = false
+            )
+        }
+        replan()
     }
 
     fun setDefaultOrigin(place: Place) {
@@ -313,13 +603,20 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         replan()
     }
 
-    fun setMyLocationAsOrigin() {
-        val idx = index ?: return
-        val place = idx.findById(_state.value.userProfile.defaultOriginPlaceId)
-            ?: idx.resolveBest("Railway Station").firstOrNull()
-            ?: return
+    fun setDeviceLocation(point: LatLon) {
+        val ds = _state.value.dataset ?: return
+        val place = Place("device_location", "Current location", "सध्याचे ठिकाण", emptyList(),
+            "location", point.lat, point.lon, emptyList(), "Device", CrowdContext.todayIso())
+        installPoint(ds, place)
         selectOrigin(place)
         recenter()
+    }
+
+    private fun installPoint(ds: TransitDataset, place: Place) {
+        val updated = ds.copy(places = ds.places.filterNot { it.id == place.id } + place)
+        index = PlaceIndex(updated.places, updated.stops)
+        planner = JourneyPlanner(updated)
+        _state.update { it.copy(dataset = updated) }
     }
 
     fun openDestinationFromQuickPick(query: String, highlightFlights: Boolean = false) {
@@ -335,6 +632,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 destinationSuggestions = emptyList(),
                 destinationCandidates = emptyList(),
                 pickTarget = PickTarget.NONE,
+                personalJourney = null,
                 detailJourneyId = null,
                 page = AppPage.HOME,
                 flowStep = HomeFlowStep.OPTIONS,
@@ -345,10 +643,14 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun backToSearch() {
+        liveTime = true
+        _state.update { it.copy(request = it.request.copy(allowedModes = TransitMode.entries.toSet(),
+            timeMode = TimeMode.DEPART_AT, travelDate = CrowdContext.todayIso(), timeMinutesOfDay = nowMinutes())) }
         speech.stopSpeaking()
         _state.update {
             it.copy(
                 flowStep = HomeFlowStep.SEARCH,
+                personalJourney = null,
                 detailJourneyId = null,
                 showFlightCard = false
             )
@@ -387,6 +689,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         speech.stopSpeaking()
         _state.update {
             it.copy(
+                personalJourney = null,
                 detailJourneyId = null,
                 flowStep = HomeFlowStep.OPTIONS
             )
@@ -410,12 +713,39 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         speech.stopSpeaking()
         _state.update {
             it.copy(
+                personalJourney = null,
                 detailJourneyId = null,
                 flowStep = HomeFlowStep.OPTIONS
             )
         }
     }
-    fun toggle3d() = _state.update { it.copy(is3dEnabled = !it.is3dEnabled) }
+    fun toggle3d() = _state.update {
+        val next3d = !it.is3dEnabled
+        it.copy(
+            is3dEnabled = next3d,
+            mapStyleMode = if (next3d) MapStyleMode.THREE_D else MapStyleMode.STANDARD
+        )
+    }
+
+    fun setMapStyleMode(mode: MapStyleMode) = _state.update {
+        it.copy(
+            mapStyleMode = mode,
+            is3dEnabled = (mode == MapStyleMode.THREE_D)
+        )
+    }
+
+    fun cycleMapStyleMode() = _state.update {
+        val next = when (it.mapStyleMode) {
+            MapStyleMode.STANDARD -> MapStyleMode.SATELLITE
+            MapStyleMode.SATELLITE -> MapStyleMode.THREE_D
+            MapStyleMode.THREE_D -> MapStyleMode.STANDARD
+        }
+        it.copy(
+            mapStyleMode = next,
+            is3dEnabled = (next == MapStyleMode.THREE_D)
+        )
+    }
+
     fun recenter() = _state.update { it.copy(recenterTick = it.recenterTick + 1) }
 
     // ---------- Voice ----------
@@ -433,8 +763,9 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         planJob?.cancel()
         planJob = viewModelScope.launch {
             _state.update { it.copy(planning = true, fallbackMessage = false, fallbackText = null) }
-            val base = _state.value.request
-            val places = _state.value.dataset?.places ?: emptyList()
+            val base = _state.value.request.let { if (liveTime) it.copy(timeMinutesOfDay = nowMinutes()) else it }
+            _state.update { it.copy(request = base) }
+            val places = _state.value.dataset?.places.orEmpty().filterNot { it.id == "device_location" || it.category == "pin" }
             var fallback: String? = null
             var parsed: AiParseResult? = null
             if (keyStore.hasApiKey()) {
@@ -475,6 +806,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         val idx = index
         // AI parsing does not receive or override local group/date/crowd controls.
         val current = _state.value.request
+        if (req.timeMinutesOfDay != current.timeMinutesOfDay || req.timeMode != current.timeMode) liveTime = false
         val merged = req.copy(language = l, partySize = current.partySize,
             travelDate = current.travelDate, preferLessCrowding = current.preferLessCrowding)
         val hasDestination = merged.destinationPlaceId != null
@@ -499,18 +831,71 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun doPlan(explain: Boolean) {
         val pl = planner ?: return
-        val req = _state.value.request
-        _state.update { it.copy(planning = true) }
+        val original = _state.value.request
+        if (original.travelDate < CrowdContext.todayIso() ||
+            (original.travelDate == CrowdContext.todayIso() && original.timeMinutesOfDay < nowMinutes())) liveTime = true
+        val req = if (liveTime) original.copy(timeMode = TimeMode.DEPART_AT,
+            timeMinutesOfDay = nowMinutes(), travelDate = CrowdContext.todayIso()) else original
+        _state.update { it.copy(request = req, planning = true, planResult = null, rideComparisons = emptyList()) }
         val (result, hotspots) = withContext(Dispatchers.Default) {
             pl.plan(req) to CrowdContext.hotspots(req, pl.dataset)
         }
-        val keep = _state.value.selectedJourneyId
-        val sel = result.journeys.firstOrNull { it.id == keep }?.id ?: result.journeys.firstOrNull()?.id
+        val origin = index?.findById(req.originPlaceId)
+        val dest = index?.findById(req.destinationPlaceId)
+        val cheapestBus = result.journeys
+            .filter { j -> !j.usesAutoEstimate && j.legs.any { it is JourneyLeg.BusLeg } }
+            .minByOrNull { it.fareMinInr }
+        val comparisons = if (origin != null && dest != null && origin.id != dest.id && result.noJourneyReason != com.logix.transit.domain.NoJourneyReason.SAME_ORIGIN_DESTINATION && !req.wheelchairRequired) {
+            RideAndFuelComparator.compare(
+                origin = origin.point,
+                destination = dest.point,
+                farePolicy = pl.dataset.farePolicy,
+                vehicle = _state.value.userVehicle,
+                cheapestBusFareInr = cheapestBus?.fareMinInr,
+                cheapestBusDurationMin = cheapestBus?.totalDurationMinutes,
+                partySize = req.partySize,
+                roadMeters = requireNotNull(planner).roadDistance(origin, dest),
+                includeBus = cheapestBus != null
+            ).filter { option ->
+                (option.kind == com.logix.transit.domain.RideOptionKind.SMART_CITY_BUS ||
+                    TransitMode.AUTO_RICKSHAW in req.allowedModes) &&
+                    option.minFareInr <= (req.maxFareInr ?: Int.MAX_VALUE)
+            }
+        } else {
+            emptyList()
+        }
+        val sel = result.journeys.firstOrNull()?.id
         _state.update {
             it.copy(
-                planResult = result, crowdHotspots = hotspots, selectedJourneyId = sel, planning = false, explanation = null,
+                planResult = result,
+                crowdHotspots = hotspots,
+                rideComparisons = comparisons,
+                selectedJourneyId = sel,
+                planning = false,
+                explanation = null,
                 detailJourneyId = it.detailJourneyId?.takeIf { d -> result.journeys.any { j -> j.id == d } }
             )
+        }
+        if (!explain && _state.value.flowStep == HomeFlowStep.OPTIONS && result.journeys.isNotEmpty() && origin != null && dest != null && origin.id != dest.id) {
+            val best = cheapestBus ?: result.journeys.first()
+            val fareSummary = if (best.fareMinInr == best.fareMaxInr) {
+                "₹${best.fareMinInr}"
+            } else {
+                "₹${best.fareMinInr}–₹${best.fareMaxInr}"
+            }
+            val entry = RouteHistoryEntry(
+                originId = origin.id,
+                destinationId = dest.id,
+                originNameEn = origin.nameEn,
+                originNameMr = origin.nameMr,
+                destNameEn = dest.nameEn,
+                destNameMr = dest.nameMr,
+                fareSummary = fareSummary,
+                durationMinutes = best.totalDurationMinutes,
+                timestampMs = System.currentTimeMillis()
+            )
+            val updatedHistory = withContext(Dispatchers.IO) { historyStore.record(entry) }
+            _state.update { it.copy(routeHistory = updatedHistory) }
         }
         // Context advisories are generated locally. Do not let a model invent traffic
         // facts or countermand a local crowd preference in its recommendation.

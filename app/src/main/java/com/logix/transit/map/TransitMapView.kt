@@ -36,16 +36,23 @@ import org.maplibre.android.style.layers.FillExtrusionLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.RasterLayer
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.TileSet
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+private const val SATELLITE_TILE_URL =
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 private val DEFAULT_CENTER = LatLng(19.8762, 75.3433)
 private const val DEFAULT_ZOOM = 12.2
 
+private const val SRC_SATELLITE = "logix-satellite-src"
+private const val LAYER_SATELLITE = "logix-satellite-layer"
 private const val SRC_UNSEL = "logix-unselected-src"
 private const val SRC_BUS = "logix-bus-src"
 private const val SRC_WALK = "logix-walk-src"
@@ -53,8 +60,13 @@ private const val SRC_AUTO = "logix-auto-src"
 private const val SRC_STOPS = "logix-stops-src"
 private const val SRC_CROWD = "logix-crowd-evidence-src"
 
+private fun routeWidth(min: Float, max: Float) = Expression.interpolate(
+    Expression.exponential(1.4f), Expression.zoom(),
+    Expression.stop(11, min), Expression.stop(16, max)
+)
+
 private fun lineOf(points: List<LatLon>): Feature =
-    Feature.fromGeometry(LineString.fromLngLats(points.map { Point.fromLngLat(it.lon, it.lat) }))
+    Feature.fromGeometry(LineString.fromLngLats(PolylineSmoother.smooth(points).map { Point.fromLngLat(it.lon, it.lat) }))
 
 private fun fc(features: List<Feature>): FeatureCollection = FeatureCollection.fromFeatures(features)
 
@@ -62,7 +74,7 @@ private fun stopFeature(p: LatLon, kind: String): Feature =
     Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).also { it.addStringProperty("kind", kind) }
 
 /**
- * Native MapLibre map. Default 2D; 3D toggles building extrusion + tilt.
+ * Native MapLibre map. Supports Standard 2D, Esri World Imagery Satellite, and 3D building extrusion + tilt.
  * Overlay sources/layers are registered once; journey changes only call setGeoJson.
  */
 @Composable
@@ -74,7 +86,9 @@ fun TransitMapView(
     recenterTrigger: Int,
     mapPickMode: Boolean,
     onMapTap: (LatLon) -> Unit,
-    crowdHotspots: List<CrowdHotspot> = emptyList()
+    crowdHotspots: List<CrowdHotspot> = emptyList(),
+    isSatelliteEnabled: Boolean = false,
+    pickup: LatLon? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -167,11 +181,9 @@ fun TransitMapView(
     }
 
     // In-place GeoJSON updates on selection change.
-    LaunchedEffect(style, selectedJourney, journeys) {
+    LaunchedEffect(style, selectedJourney, journeys, pickup) {
         val s = style ?: return@LaunchedEffect
-        val m = map ?: return@LaunchedEffect
-        updateOverlays(s, journeys, selectedJourney)
-        selectedJourney?.let { fitJourney(m, it) }
+        updateOverlays(s, journeys, selectedJourney, pickup)
     }
 
     LaunchedEffect(style, crowdHotspots) {
@@ -183,13 +195,13 @@ fun TransitMapView(
 
     // 2D / 3D toggle.
     var initialized3d by remember(style) { mutableStateOf(false) }
-    LaunchedEffect(style, is3dEnabled) {
+    LaunchedEffect(style, is3dEnabled, isSatelliteEnabled) {
         val s = style ?: return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
         val wasInitialized = initialized3d
         initialized3d = true
         val layer = s.getLayerAs<FillExtrusionLayer>("building-3d")
-        if (is3dEnabled) {
+        if (is3dEnabled && !isSatelliteEnabled) {
             layer?.setProperties(
                 PropertyFactory.visibility(Property.VISIBLE),
                 PropertyFactory.fillExtrusionColor(AColor.parseColor("#CBD5D1")),
@@ -203,7 +215,7 @@ fun TransitMapView(
             )
         } else {
             layer?.setProperties(PropertyFactory.visibility(Property.NONE))
-            if (wasInitialized) {
+            if (wasInitialized && m.cameraPosition.tilt > 0.5) {
                 val cur = m.cameraPosition
                 m.animateCamera(
                     CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(cur).tilt(0.0).build()), 400
@@ -212,16 +224,57 @@ fun TransitMapView(
         }
     }
 
+    // Satellite raster overlay & high-contrast route styling.
+    LaunchedEffect(style, isSatelliteEnabled) {
+        val s = style ?: return@LaunchedEffect
+        s.getLayerAs<RasterLayer>(LAYER_SATELLITE)?.setProperties(
+            PropertyFactory.visibility(if (isSatelliteEnabled) Property.VISIBLE else Property.NONE)
+        )
+        if (isSatelliteEnabled) {
+            s.getLayerAs<CircleLayer>("logix-crowd-forecast")?.setProperties(
+                PropertyFactory.circleColor("#F59E0B"),
+                PropertyFactory.circleOpacity(0.38f),
+                PropertyFactory.circleStrokeColor("#FEF08A"),
+                PropertyFactory.circleStrokeWidth(2.5f)
+            )
+            s.getLayerAs<LineLayer>("logix-unsel-fill")?.setProperties(
+                PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineOpacity(0.72f))
+            s.getLayerAs<LineLayer>("logix-bus-fill")?.setProperties(
+                PropertyFactory.lineColor("#14B8A6"), PropertyFactory.lineOpacity(1.0f))
+            s.getLayerAs<LineLayer>("logix-walk")?.setProperties(
+                PropertyFactory.lineColor("#38BDF8"))
+            s.getLayerAs<LineLayer>("logix-auto")?.setProperties(
+                PropertyFactory.lineColor("#FBBF24"))
+        } else {
+            s.getLayerAs<CircleLayer>("logix-crowd-forecast")?.setProperties(
+                PropertyFactory.circleColor("#D97706"),
+                PropertyFactory.circleOpacity(0.30f),
+                PropertyFactory.circleStrokeColor("#B45309"),
+                PropertyFactory.circleStrokeWidth(2f)
+            )
+            s.getLayerAs<LineLayer>("logix-unsel-fill")?.setProperties(
+                PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineOpacity(0.55f))
+            s.getLayerAs<LineLayer>("logix-bus-fill")?.setProperties(
+                PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineOpacity(1.0f))
+            s.getLayerAs<LineLayer>("logix-walk")?.setProperties(
+                PropertyFactory.lineColor("#0F172A"))
+            s.getLayerAs<LineLayer>("logix-auto")?.setProperties(
+                PropertyFactory.lineColor("#0D9488"))
+        }
+    }
+
     // Recenter.
-    LaunchedEffect(recenterTrigger) {
-        if (recenterTrigger == 0) return@LaunchedEffect
+    LaunchedEffect(style, recenterTrigger, selectedJourney, pickup) {
+        if (style == null) return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
         val j = selectedJourney
         if (j != null) fitJourney(m, j)
-        else m.animateCamera(
+        else if (pickup != null || recenterTrigger != 0) m.animateCamera(
             CameraUpdateFactory.newCameraPosition(
-                CameraPosition.Builder().target(DEFAULT_CENTER).zoom(DEFAULT_ZOOM)
-                    .tilt(if (is3dEnabled) 48.0 else 0.0).build()
+                CameraPosition.Builder()
+                    .target(pickup?.let { LatLng(it.lat, it.lon) } ?: DEFAULT_CENTER)
+                    .zoom(if (pickup != null) 15.0 else DEFAULT_ZOOM)
+                    .tilt(if (is3dEnabled && !isSatelliteEnabled) 48.0 else 0.0).build()
             ), 600
         )
     }
@@ -230,6 +283,24 @@ fun TransitMapView(
 }
 
 private fun registerOverlays(s: Style) {
+    if (s.getSource(SRC_SATELLITE) == null) {
+        val satTileSet = TileSet("2.2.0", SATELLITE_TILE_URL).apply {
+            setMinZoom(0f)
+            setMaxZoom(19f)
+        }
+        s.addSource(RasterSource(SRC_SATELLITE, satTileSet, 256))
+    }
+    if (s.getLayer(LAYER_SATELLITE) == null) {
+        val satLayer = RasterLayer(LAYER_SATELLITE, SRC_SATELLITE).withProperties(
+            PropertyFactory.visibility(Property.NONE),
+            PropertyFactory.rasterFadeDuration(250f)
+        )
+        if (s.getLayer("logix-crowd-forecast") != null) {
+            s.addLayerBelow(satLayer, "logix-crowd-forecast")
+        } else {
+            s.addLayer(satLayer)
+        }
+    }
     val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
     listOf(SRC_UNSEL, SRC_BUS, SRC_WALK, SRC_AUTO, SRC_STOPS, SRC_CROWD).forEach {
         if (s.getSource(it) == null) s.addSource(GeoJsonSource(it, empty))
@@ -250,33 +321,49 @@ private fun registerOverlays(s: Style) {
     )
     if (s.getLayer("logix-unsel-casing") == null) {
         s.addLayer(LineLayer("logix-unsel-casing", SRC_UNSEL).withProperties(
-            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(6f), PropertyFactory.lineOpacity(0.55f), *round))
+            PropertyFactory.lineColor("#CBD5E1"), PropertyFactory.lineWidth(routeWidth(3f, 7f)),
+            PropertyFactory.lineOpacity(0.48f), *round))
     }
     if (s.getLayer("logix-unsel-fill") == null) {
         s.addLayer(LineLayer("logix-unsel-fill", SRC_UNSEL).withProperties(
-            PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineWidth(4f), PropertyFactory.lineOpacity(0.55f), *round))
+            PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineWidth(routeWidth(1.8f, 4.5f)), PropertyFactory.lineOpacity(0.62f), *round))
+    }
+    if (s.getLayer("logix-bus-shadow") == null) {
+        s.addLayer(LineLayer("logix-bus-shadow", SRC_BUS).withProperties(
+            PropertyFactory.lineColor("#0B1120"), PropertyFactory.lineWidth(routeWidth(7f, 14f)),
+            PropertyFactory.lineOpacity(0.18f), PropertyFactory.lineBlur(3f), *round))
     }
     if (s.getLayer("logix-bus-casing") == null) {
         s.addLayer(LineLayer("logix-bus-casing", SRC_BUS).withProperties(
-            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(9f), PropertyFactory.lineOpacity(0.95f), *round))
+            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(routeWidth(5f, 10f)), PropertyFactory.lineOpacity(1f), *round))
     }
     if (s.getLayer("logix-bus-fill") == null) {
         s.addLayer(LineLayer("logix-bus-fill", SRC_BUS).withProperties(
-            PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineWidth(5.5f), PropertyFactory.lineOpacity(1.0f), *round))
+            PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineWidth(routeWidth(3f, 6.5f)), PropertyFactory.lineOpacity(1f), *round))
     }
     if (s.getLayer("logix-walk") == null) {
+        // Dash spacing scales with stroke width. A second dotted layer drifts out
+        // of phase, so use a translucent continuous backing over aerial imagery.
+        s.addLayer(LineLayer("logix-walk-halo", SRC_WALK).withProperties(
+            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(routeWidth(4f, 7f)),
+            PropertyFactory.lineOpacity(0.64f), *round))
         s.addLayer(LineLayer("logix-walk", SRC_WALK).withProperties(
-            PropertyFactory.lineColor("#1D4ED8"), PropertyFactory.lineWidth(3.5f),
-            PropertyFactory.lineDasharray(arrayOf(2f, 2f))))
+            PropertyFactory.lineColor("#0F172A"), PropertyFactory.lineWidth(routeWidth(2.2f, 4f)),
+            PropertyFactory.lineDasharray(arrayOf(0.01f, 1.8f)), *round))
     }
     if (s.getLayer("logix-auto") == null) {
+        s.addLayer(LineLayer("logix-auto-casing", SRC_AUTO).withProperties(
+            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(routeWidth(4.5f, 8f)), *round))
         s.addLayer(LineLayer("logix-auto", SRC_AUTO).withProperties(
-            PropertyFactory.lineColor("#B45309"), PropertyFactory.lineWidth(4.5f),
-            PropertyFactory.lineDasharray(arrayOf(3f, 2f)), *round))
+            PropertyFactory.lineColor("#0D9488"), PropertyFactory.lineWidth(routeWidth(2.8f, 5f)), *round))
     }
     if (s.getLayer("logix-stops") == null) {
         s.addLayer(CircleLayer("logix-stops", SRC_STOPS).withProperties(
-            PropertyFactory.circleRadius(6f),
+            PropertyFactory.circleRadius(Expression.match(
+                Expression.get("kind"), Expression.literal(5f),
+                Expression.stop("origin", Expression.literal(7.5f)),
+                Expression.stop("dest", Expression.literal(7.5f))
+            )),
             PropertyFactory.circleColor(
                 Expression.match(
                     Expression.get("kind"),
@@ -290,15 +377,20 @@ private fun registerOverlays(s: Style) {
     }
 }
 
-private fun updateOverlays(s: Style, journeys: List<Journey>, selected: Journey?) {
+private fun updateOverlays(s: Style, journeys: List<Journey>, selected: Journey?, pickup: LatLon?) {
+    // Limit competing paths, especially where multiple fares share one road.
     val unsel = journeys.filter { it.id != selected?.id }
+        .distinctBy { journey -> journey.legs.map { it.pathPoints } }
+        .take(2)
         .flatMap { j -> j.legs }
         .filter { it.pathPoints.size >= 2 }
+        .distinctBy { it.pathPoints }
         .map { leg -> lineOf(leg.pathPoints) }
     val bus = mutableListOf<Feature>()
     val walk = mutableListOf<Feature>()
     val auto = mutableListOf<Feature>()
     val stops = mutableListOf<Feature>()
+    if (selected == null && pickup != null) stops += stopFeature(pickup, "origin")
     selected?.let { j ->
         j.legs.forEach { leg ->
             if (leg.pathPoints.size < 2) return@forEach

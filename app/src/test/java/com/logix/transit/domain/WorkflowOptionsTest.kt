@@ -118,10 +118,21 @@ class WorkflowOptionsTest {
                 "Expected at least one pure-bus option in $objective results",
                 result.journeys.any { !it.usesAutoEstimate && it.legs.any { leg -> leg is JourneyLeg.BusLeg } }
             )
-            assertTrue(
-                "Expected at least one auto-estimate option in $objective results",
-                result.journeys.any { it.usesAutoEstimate && it.legs.any { leg -> leg is JourneyLeg.AutoLeg } }
-            )
+            val direct = result.journeys.mapNotNull { it.legs.singleOrNull() as? JourneyLeg.AutoLeg }
+                .single()
+            assertEquals(origin.point, direct.fromPoint)
+            assertEquals(destination.point, direct.toPoint)
+            assertTrue(direct.estimatedFareMinInr in 1..direct.estimatedFareMaxInr)
+            for (journey in result.journeys) {
+                var ready = 9 * 60
+                for (leg in journey.legs) {
+                    assertTrue("Unreachable departure in $objective", leg.departMinutes >= ready)
+                    if (leg is JourneyLeg.BusLeg) assertEquals(leg.departMinutes - ready, leg.waitMinutes)
+                    if (leg is JourneyLeg.WalkLeg) assertTrue(leg.distanceMeters <= JourneyPlanner.WALK_ACCESS_MAX_M)
+                    ready = leg.arriveMinutes
+                }
+                assertEquals(journey.arriveMinutes, ready)
+            }
         }
 
         val cheapestTop = cheapestPlan.journeys.first()
@@ -164,14 +175,8 @@ class WorkflowOptionsTest {
             comfortableTop.totalWalkMeters <= cheapestTop.totalWalkMeters
         )
 
-        val distinctSignaturesAcrossFilters = filterPlans
-            .flatMap { it.second.journeys }
-            .map { JourneyRanker.signature(it) }
-            .toSet()
-        assertTrue(
-            "Expected >= 3 distinct route/mode signatures across filters, got $distinctSignaturesAcrossFilters",
-            distinctSignaturesAcrossFilters.size >= 3
-        )
+        assertTrue(cheapestTop.legs.any { it is JourneyLeg.BusLeg })
+        assertTrue(fastestTop.legs.singleOrNull() is JourneyLeg.AutoLeg)
     }
 
     @Test

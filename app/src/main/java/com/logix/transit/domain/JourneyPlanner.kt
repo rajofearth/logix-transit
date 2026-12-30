@@ -15,12 +15,14 @@ import kotlin.math.min
  * Journey.departMinutes is when the rider leaves the origin place.
  */
 class JourneyPlanner(val dataset: TransitDataset) {
+    private val roadRouter = RoadNetworkRouter(dataset.roadGraph)
 
     companion object {
-        const val WALK_ACCESS_MAX_M = 1500
+        const val WALK_ACCESS_MAX_M = 1200
+        const val MAX_STOP_WAIT_MIN = 60
         const val WALK_ONLY_MAX_M = 2500
         const val AUTO_FEEDER_MIN_M = 300
-        const val AUTO_FEEDER_MAX_M = 4500
+        const val AUTO_FEEDER_MAX_M = 2500
         const val AUTO_DIRECT_MIN_M = 400
         const val TRANSFER_RADIUS_M = 400
         const val TRANSFER_BUFFER_MIN = 4
@@ -126,7 +128,8 @@ class JourneyPlanner(val dataset: TransitDataset) {
             if (abs(a.lat - b.lat) > 0.005 || abs(a.lon - b.lon) > 0.005) continue
             val h = GeoMath.haversineMeters(a.point, b.point)
             if (h > TRANSFER_RADIUS_M) continue
-            val road = max(1, GeoMath.estimatedRoadMeters(a.point, b.point))
+            val road = max(1, distance(a.point, b.point, walking = true))
+            if (road > TRANSFER_RADIUS_M) continue
             out.getOrPut(a.id) { mutableListOf() } += Neighbor(b, road)
             out.getOrPut(b.id) { mutableListOf() } += Neighbor(a, road)
         }
@@ -141,6 +144,35 @@ class JourneyPlanner(val dataset: TransitDataset) {
     }
 
     // ------------------------------------------------------------------ public API
+
+    private fun distance(from: LatLon, to: LatLon, walking: Boolean): Int {
+        val path = roadRouter.routePath(from, to, forWalking = walking)
+        if (path.size <= 2) return GeoMath.estimatedRoadMeters(from, to)
+        return path.zipWithNext { a, b -> GeoMath.haversineMeters(a, b) }.sum()
+    }
+
+    fun roadDistance(origin: Place, dest: Place): Int = distance(origin.point, dest.point, walking = false)
+
+    fun personalTrip(req: JourneyRequest, option: RideComparisonOption): Journey? {
+        if (option.kind != RideOptionKind.OWN_VEHICLE || option.etaMinutes <= 0) return null
+        val origin = req.originPlaceId?.let { dataset.placesById[it] } ?: return null
+        val dest = req.destinationPlaceId?.let { dataset.placesById[it] } ?: return null
+        if (GeoMath.haversineMeters(origin.point, dest.point) < SAME_PLACE_M) return null
+        val start = if (req.timeMode == TimeMode.ARRIVE_BY) req.timeMinutesOfDay - option.etaMinutes else req.timeMinutesOfDay
+        if (start < 0) return null
+        val leg = JourneyLeg.AutoLeg(
+            origin.nameEn, origin.nameMr, dest.nameEn, dest.nameMr, origin.point, dest.point,
+            distanceMeters = roadDistance(origin, dest), durationMinutes = option.etaMinutes,
+            departMinutes = start, arriveMinutes = start + option.etaMinutes,
+            estimatedFareMinInr = option.minFareInr, estimatedFareMaxInr = option.maxFareInr,
+            pathPoints = roadRouter.routePath(origin.point, dest.point)
+        )
+        return buildJourney(listOf(leg), start, req).copy(
+            id = "own_vehicle", badgeLabelEn = option.titleEn, badgeLabelMr = option.titleMr,
+            dataSourcesSummary = if (req.language == AppLanguage.MR) option.noteMr else option.noteEn,
+            usesAutoEstimate = false, partySize = req.partySize
+        )
+    }
 
     fun plan(request: JourneyRequest): PlanResult {
         val helpline = dataset.helplineNumber.ifBlank { JourneyRanker.DEFAULT_HELPLINE }
@@ -157,17 +189,20 @@ class JourneyPlanner(val dataset: TransitDataset) {
         val candidates = ArrayList<Journey>()
         val t = request.timeMinutesOfDay
         val arriveBy = request.timeMode == TimeMode.ARRIVE_BY
-        val road = GeoMath.estimatedRoadMeters(origin.point, dest.point)
+        val road = roadDistance(origin, dest)
+        val walkMeters = if (TransitMode.WALK in modes && GeoMath.haversineMeters(origin.point, dest.point) <= WALK_ONLY_MAX_M)
+            distance(origin.point, dest.point, walking = true) else Int.MAX_VALUE
         val autoCfg = dataset.farePolicy.autoConfig
 
-        if (TransitMode.WALK in modes && road <= WALK_ONLY_MAX_M) {
-            val mins = GeoMath.walkDurationMinutes(road)
+        if (walkMeters <= WALK_ONLY_MAX_M) {
+            val mins = GeoMath.walkDurationMinutes(walkMeters)
             val start = if (arriveBy) t - mins else t
             val leg = JourneyLeg.WalkLeg(
                 origin.nameEn, origin.nameMr, dest.nameEn, dest.nameMr, origin.point, dest.point,
-                distanceMeters = road, durationMinutes = mins, departMinutes = start, arriveMinutes = start + mins
+                distanceMeters = walkMeters, durationMinutes = mins, departMinutes = start, arriveMinutes = start + mins,
+                pathPoints = roadRouter.routePath(origin.point, dest.point, forWalking = true)
             )
-            candidates += buildJourney(listOf(leg), start, request)
+            if (start >= 0) candidates += buildJourney(listOf(leg), start, request)
         }
 
         if (TransitMode.AUTO_RICKSHAW in modes && road >= AUTO_DIRECT_MIN_M) {
@@ -177,9 +212,10 @@ class JourneyPlanner(val dataset: TransitDataset) {
             val leg = JourneyLeg.AutoLeg(
                 origin.nameEn, origin.nameMr, dest.nameEn, dest.nameMr, origin.point, dest.point,
                 distanceMeters = road, durationMinutes = mins, departMinutes = start, arriveMinutes = start + mins,
-                estimatedFareMinInr = fMin, estimatedFareMaxInr = fMax
+                estimatedFareMinInr = fMin, estimatedFareMaxInr = fMax,
+                pathPoints = roadRouter.routePath(origin.point, dest.point)
             )
-            candidates += buildJourney(listOf(leg), start, request)
+            if (start >= 0) candidates += buildJourney(listOf(leg), start, request)
         }
 
         var busFound = false
@@ -223,11 +259,11 @@ class JourneyPlanner(val dataset: TransitDataset) {
     private fun busCandidates(origin: Place, dest: Place, ctx: Ctx, walkLimit: Int, maxTransfers: Int): List<Journey> {
         val req = ctx.request
         val oLinks = links(origin, req, walkLimit)
-        val dLinks = links(dest, req, walkLimit)
+        val dLinks = links(dest, req, walkLimit, toStop = false)
         if (oLinks.isEmpty() || dLinks.isEmpty()) return emptyList()
         val t = req.timeMinutesOfDay
         val starts = if (req.timeMode == TimeMode.ARRIVE_BY) {
-            (ARRIVE_BY_WINDOW_MIN downTo 0 step ARRIVE_BY_STEP_MIN).map { t - it }
+            (ARRIVE_BY_WINDOW_MIN downTo 0 step ARRIVE_BY_STEP_MIN).map { t - it }.filter { it >= 0 }
         } else {
             listOf(t)
         }
@@ -332,35 +368,37 @@ class JourneyPlanner(val dataset: TransitDataset) {
     private fun nextDeparture(rd: RouteData, i: Int, earliest: Int, ctx: Ctx): Departure? {
         val route = rd.route
         val offset = rd.cumMin[i]
-        if (route.serviceType == RouteServiceType.TIMETABLE && route.terminalDeparturesMinutes.isNotEmpty()) {
+        val firstAtStop = route.firstBusMinutes + offset
+        val lastAtStop = route.lastBusMinutes + offset
+        if (earliest > lastAtStop || firstAtStop - earliest > MAX_STOP_WAIT_MIN) {
+            ctx.afterService = true
+            return null
+        }
+        if (route.serviceType == RouteServiceType.TIMETABLE) {
             var best = Int.MAX_VALUE
             for (d in route.terminalDeparturesMinutes) {
                 val atStop = d + offset
-                if (atStop >= earliest && atStop < best) best = atStop
+                if (atStop in max(earliest, firstAtStop)..lastAtStop && atStop < best) best = atStop
             }
-            if (best == Int.MAX_VALUE) {
+            if (best == Int.MAX_VALUE || best - earliest > MAX_STOP_WAIT_MIN) {
                 ctx.afterService = true
                 return null
             }
             val wait = best - earliest
             return Departure(best, wait, wait, CertaintyLevel.TIMETABLE_WITH_EST_SEGMENTS)
         }
-        val firstAtStop = route.firstBusMinutes + offset
-        val lastAtStop = route.lastBusMinutes + offset
-        if (earliest > lastAtStop) {
-            ctx.afterService = true
-            return null
-        }
-        if (earliest < firstAtStop) {
-            val wait = firstAtStop - earliest
-            return Departure(firstAtStop, wait, wait, CertaintyLevel.HEADWAY_ESTIMATE)
-        }
+        // Project the terminal's service interval to this stop.
         val headway = route.headwayMinutes.coerceAtLeast(1)
-        val wait = min((headway / 2).coerceAtLeast(2), max(0, lastAtStop - earliest))
-        return Departure(earliest + wait, min(1, wait), max(headway, wait), CertaintyLevel.HEADWAY_ESTIMATE)
+        val elapsed = (earliest - firstAtStop).coerceAtLeast(0)
+        val runs = (elapsed + headway - 1) / headway
+        val departure = min(firstAtStop + runs * headway, lastAtStop)
+        val wait = departure - earliest
+        if (wait !in 0..MAX_STOP_WAIT_MIN) return null
+        return Departure(departure, max(0, firstAtStop - earliest),
+            min(lastAtStop - earliest, max(headway, wait)), CertaintyLevel.HEADWAY_ESTIMATE)
     }
 
-    private fun links(place: Place, req: JourneyRequest, walkLimit: Int): List<Link> {
+    private fun links(place: Place, req: JourneyRequest, walkLimit: Int, toStop: Boolean = true): List<Link> {
         val autoAllowed = TransitMode.AUTO_RICKSHAW in req.allowedModes
         val cfg = dataset.farePolicy.autoConfig
         val walk = ArrayList<Link>()
@@ -368,12 +406,16 @@ class JourneyPlanner(val dataset: TransitDataset) {
         for (stopId in routesAtStop.keys) {
             val stop = dataset.stopsById[stopId] ?: continue
             if (abs(stop.lat - place.lat) > 0.045 || abs(stop.lon - place.lon) > 0.05) continue
-            val road = GeoMath.estimatedRoadMeters(place.point, stop.point)
-            if (road <= walkLimit) {
-                val m = if (road < MIN_WALK_LEG_M) 0 else road
-                walk += Link(stop, TransitMode.WALK, m, GeoMath.walkDurationMinutes(m), 0, 0)
+            val from = if (toStop) place.point else stop.point
+            val to = if (toStop) stop.point else place.point
+            val straight = GeoMath.haversineMeters(from, to)
+            if (straight <= walkLimit && (TransitMode.WALK in req.allowedModes || straight < MIN_WALK_LEG_M)) {
+                val m = if (straight < MIN_WALK_LEG_M) 0 else distance(from, to, walking = true)
+                if (m <= walkLimit) walk += Link(stop, TransitMode.WALK, m, GeoMath.walkDurationMinutes(m), 0, 0)
             }
-            if (autoAllowed && road in AUTO_FEEDER_MIN_M..AUTO_FEEDER_MAX_M) {
+            if (autoAllowed && straight in MIN_WALK_LEG_M..AUTO_FEEDER_MAX_M) {
+                val road = distance(from, to, walking = false)
+                if (road !in AUTO_FEEDER_MIN_M..AUTO_FEEDER_MAX_M) continue
                 val (fMin, fMax) = GeoMath.estimateAutoFareRange(road, req.timeMinutesOfDay, cfg)
                 auto += Link(stop, TransitMode.AUTO_RICKSHAW, road, GeoMath.autoDurationMinutes(road, cfg.avgSpeedKmh), fMin, fMax)
             }
@@ -413,6 +455,7 @@ class JourneyPlanner(val dataset: TransitDataset) {
                         s.from.nameEn, s.from.nameMr, s.to.nameEn, s.to.nameMr, s.from.point, s.to.point,
                         distanceMeters = s.meters, durationMinutes = s.minutes,
                         departMinutes = cursor, arriveMinutes = cursor + s.minutes,
+                        pathPoints = roadRouter.routePath(s.from.point, s.to.point, forWalking = true),
                         accessibilityStatus = combine(listOf(s.from.wheelchairStatus, s.to.wheelchairStatus))
                     )
                     cursor += s.minutes
@@ -441,13 +484,15 @@ class JourneyPlanner(val dataset: TransitDataset) {
                 fromEn, fromMr, toEn, toMr, fromPt, toPt,
                 distanceMeters = link.meters, durationMinutes = link.minutes,
                 departMinutes = depart, arriveMinutes = depart + link.minutes,
-                estimatedFareMinInr = link.fareMin, estimatedFareMaxInr = link.fareMax
+                estimatedFareMinInr = link.fareMin, estimatedFareMaxInr = link.fareMax,
+                pathPoints = roadRouter.routePath(fromPt, toPt)
             )
             else -> if (link.meters <= 0) null else JourneyLeg.WalkLeg(
                 fromEn, fromMr, toEn, toMr, fromPt, toPt,
                 distanceMeters = link.meters, durationMinutes = link.minutes,
                 departMinutes = depart, arriveMinutes = depart + link.minutes,
-                accessibilityStatus = combine(listOf(stop.wheelchairStatus))
+                accessibilityStatus = combine(listOf(stop.wheelchairStatus)),
+                pathPoints = roadRouter.routePath(fromPt, toPt, forWalking = true)
             )
         }
     }
@@ -681,7 +726,7 @@ class JourneyPlanner(val dataset: TransitDataset) {
         val sources = LinkedHashSet<String>()
         bus.forEach { if (it.source.isNotBlank()) sources += it.source }
         if (bus.isNotEmpty() && dataset.farePolicy.source.isNotBlank()) sources += "Fares: ${dataset.farePolicy.source}"
-        if (walks.isNotEmpty()) sources += "Walking: straight-line x${GeoMath.ROAD_FACTOR} estimate"
+        if (walks.isNotEmpty()) sources += "Walking: estimated from local roads where available"
         if (autos.isNotEmpty()) sources += "Auto fare estimate: ${dataset.farePolicy.autoConfig.source}"
         val dates = ArrayList<String>()
         bus.forEach { dates += it.verifiedDate }

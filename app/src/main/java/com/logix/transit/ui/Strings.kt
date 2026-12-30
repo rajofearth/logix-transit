@@ -48,11 +48,15 @@ class Strings(val lang: AppLanguage) {
     val mapPoint get() = t("Map point", "नकाशावरील बिंदू")
     val map3d get() = "3D"
     val map2d get() = "2D"
+    val mapStandard get() = t("Map", "नकाशा")
+    val mapSatellite get() = t("Satellite", "सॅटेलाइट")
+    val switchMapStyle get() = t("Switch map style", "नकाशा प्रकार बदला")
     val toggle3dDesc get() = t("Toggle 3D buildings and tilt", "3D इमारती आणि झुकाव बदला")
     val recenter get() = t("Recenter map", "नकाशा मध्यभागी आणा")
     val collapseMap get() = t("Collapse map", "नकाशा लहान करा")
     val expandMap get() = t("Expand map", "नकाशा मोठा करा")
     val attribution get() = "© OpenStreetMap / OpenFreeMap"
+    val mapAttributionSat get() = "© Esri, Maxar · OpenStreetMap"
     val loading get() = t("Loading transit data…", "परिवहन माहिती लोड होत आहे…")
     val planning get() = t("Planning…", "योजना तयार होत आहे…")
     val results get() = t("Journey options", "प्रवास पर्याय")
@@ -149,7 +153,7 @@ class Strings(val lang: AppLanguage) {
     val preferences get() = t("Trip settings", "प्रवास सेटिंग्ज")
     val autoReadAloud get() = t("Speak steps automatically", "टप्पे आपोआप वाचून दाखवा")
     val autoReadAloudDesc get() = t("Reads directions aloud when you tap Start", "सुरू केल्यावर लगेच आवाजात मार्गदर्शन देते")
-    val defaultPickup get() = t("Default My Location", "नेहमीचे सुरुवातीचे ठिकाण")
+    val defaultPickup get() = t("Saved pickup", "नेहमीचे सुरुवातीचे ठिकाण")
     val callHelpline get() = t("Call Smart City Bus Helpline", "स्मार्ट सिटी बस हेल्पलाइन कॉल करा")
     val logout get() = t("Log out", "लॉग आउट")
     val demoCommuter get() = t("City Commuter", "शहर प्रवासी")

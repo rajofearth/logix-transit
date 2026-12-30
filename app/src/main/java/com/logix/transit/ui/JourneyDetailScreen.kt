@@ -92,15 +92,18 @@ private val SoftSectionShape = RoundedCornerShape(12.dp)
 private val ExpanderShape = RoundedCornerShape(10.dp)
 private val CompactBadgeShape = RoundedCornerShape(6.dp)
 
-private val HairlineColor = Color(0xFFE5EAF0)
+private val HairlineColor = TransitColors.Border
 private val SubtlePillBorder = BorderStroke(1.dp, TransitColors.Border)
 private val TealPillBorder = BorderStroke(1.dp, TransitColors.Teal)
 private val ObsidianPillBorder = BorderStroke(1.dp, TransitColors.Obsidian)
+private val AutoBadgeBorder = BorderStroke(0.75.dp, TransitColors.Teal.copy(alpha = 0.22f))
 private val RailBadgeBorder = BorderStroke(2.dp, TransitColors.Card)
 
 private val LegDashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 9f))
 private val TransferDashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 8f))
-private val StopDotColor = TransitColors.OlaGreen.copy(alpha = 0.72f)
+private val StopDotColor = TransitColors.Teal.copy(alpha = 0.65f)
+private val WalkLineColor = TransitColors.Obsidian.copy(alpha = 0.5f)
+private val TransferLineColor = TransitColors.Subtle.copy(alpha = 0.45f)
 
 private val StopsEnterTransition = expandVertically(
     animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
@@ -161,10 +164,10 @@ private fun formatAutoDistance(meters: Int, s: Strings, mr: Boolean): String =
         s.meters(meters)
     }
 
-private fun legAccentColor(leg: JourneyLeg): Color = when (leg) {
-    is JourneyLeg.BusLeg -> TransitColors.OlaGreen
-    is JourneyLeg.WalkLeg -> TransitColors.Walk
-    is JourneyLeg.AutoLeg -> TransitColors.OlaAmber
+private fun legLineColor(leg: JourneyLeg): Color = when (leg) {
+    is JourneyLeg.BusLeg -> TransitColors.Teal
+    is JourneyLeg.WalkLeg -> WalkLineColor
+    is JourneyLeg.AutoLeg -> TransitColors.TealDark
 }
 
 private fun legLineStrokeWidth(leg: JourneyLeg): Dp = when (leg) {
@@ -204,7 +207,7 @@ fun JourneyDetailScreen(
     onOpenOla: (() -> Unit)? = null,
     onOpenUber: (() -> Unit)? = null,
     onOpenRapido: (() -> Unit)? = null,
-    onOpenMaps: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenMaps: (() -> Unit)? = null,
     onOpenFlights: (() -> Unit)? = null
 ) {
     val s = remember(language) { Strings(language) }
@@ -230,13 +233,47 @@ fun JourneyDetailScreen(
     }
     val hasRideCallbacks = onOpenOla != null || onOpenRapido != null || onOpenUber != null
     val hasFlightsAction = isAirportTrip && onOpenFlights != null
-    val hasAnyExternalAction = hasRideCallbacks || onOpenMaps != null || hasFlightsAction
+    val hasAnyExternalAction = hasRideCallbacks || hasFlightsAction
 
     val onToggleAudio = remember(speaking, speechController, journey, language) {
         {
             if (speaking) speechController.stopSpeaking()
             else speechController.speakJourney(journey, language)
         }
+    }
+
+    val drive = journey.legs.singleOrNull() as? JourneyLeg.AutoLeg
+    if (journey.id == "own_vehicle" && drive != null) {
+        LazyColumn(
+            modifier = modifier.fillMaxSize().background(TransitColors.Card).navigationBarsPadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item { ActiveTripStatusPill(text = if (mr) "माझे वाहन" else "My vehicle", modifier = Modifier) }
+            item {
+                Text(destinationDisplay, style = MaterialTheme.typography.headlineSmall, color = TransitColors.Ink)
+                Text(
+                    "${formatAutoDistance(drive.distanceMeters, s, mr)} · ${s.minutes(journey.totalDurationMinutes)}",
+                    style = MaterialTheme.typography.titleMedium, color = TransitColors.TealDark
+                )
+                Text(
+                    (if (mr) "अंदाजित इंधन खर्च " else "Estimated fuel cost ") + compactFare(journey),
+                    color = TransitColors.Subtle
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = onToggleAudio, modifier = Modifier.weight(1f)) {
+                        Text(if (speaking) s.stopReading else s.readAloud)
+                    }
+                    Button(onClick = { speechController.stopSpeaking(); onBack() }, modifier = Modifier.weight(1f)) {
+                        Text(s.endTrip)
+                    }
+                }
+                speech.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        return
     }
 
     Column(
@@ -289,7 +326,7 @@ fun JourneyDetailScreen(
                 HorizontalDivider(thickness = 1.dp, color = HairlineColor)
             }
 
-            // 2. Compact External Redirect Pills (Ola, Rapido, Uber, Google Maps, + Flights IXU)
+            // 2. Compact External Booking Pills (Ola, Rapido, Uber, + Flights IXU)
             if (hasAnyExternalAction) {
                 item(key = "external_redirects", contentType = "external_redirects") {
                     ExternalRedirectSection(
@@ -299,7 +336,6 @@ fun JourneyDetailScreen(
                         onOpenOla = onOpenOla,
                         onOpenRapido = onOpenRapido,
                         onOpenUber = onOpenUber,
-                        onOpenMaps = onOpenMaps,
                         onOpenFlights = if (hasFlightsAction) onOpenFlights else null
                     )
                     HorizontalDivider(thickness = 1.dp, color = HairlineColor)
@@ -362,12 +398,14 @@ fun JourneyDetailScreen(
                 when (leg) {
                     is JourneyLeg.WalkLeg -> WalkTimelineRow(
                         leg = leg,
+                        nextBus = journey.legs.getOrNull(index + 1) as? JourneyLeg.BusLeg,
                         previousLeg = previousLeg,
                         s = s,
                         mr = mr
                     )
                     is JourneyLeg.BusLeg -> BusTimelineRow(
                         leg = leg,
+                        dataset = dataset,
                         previousLeg = previousLeg,
                         s = s,
                         mr = mr,
@@ -527,6 +565,8 @@ private fun ActiveTripSummarySection(
     val badgeLabel = remember(journey, mr) { localized(journey.badgeLabelEn, journey.badgeLabelMr, mr) }
     val durationText = remember(journey.totalDurationMinutes, s) { s.minutes(journey.totalDurationMinutes) }
     val fareText = remember(journey.fareMinInr, journey.fareMaxInr) { compactFare(journey) }
+    val primaryProvider = remember(journey) { primaryProviderFor(journey) }
+    val secondaryProvider = remember(journey) { secondaryProviderFor(journey) }
     val metaLine = remember(journey, s) {
         "${formatMinutesOfDay(journey.departMinutes)} → ${formatMinutesOfDay(journey.arriveMinutes)} · " +
             "${s.transferCount(journey.transfers)} · ${s.meters(journey.totalWalkMeters)} ${s.walkWord}"
@@ -621,19 +661,14 @@ private fun ActiveTripSummarySection(
 
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Text(
-                    text = fareText,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        lineHeight = 32.sp,
-                        letterSpacing = (-0.5).sp,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = if (journey.usesAutoEstimate) TransitColors.WarnInk else TransitColors.TealDark,
-                    maxLines = 1
+                PriceWithProviderBadge(
+                    priceText = fareText,
+                    provider = primaryProvider,
+                    secondaryProvider = secondaryProvider,
+                    fontSize = 24.sp,
+                    color = if (journey.usesAutoEstimate) TransitColors.Obsidian else TransitColors.TealDark
                 )
                 if (fareTag.isNotEmpty()) {
                     Text(
@@ -642,7 +677,7 @@ private fun ActiveTripSummarySection(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
-                        color = if (journey.usesAutoEstimate) TransitColors.WarnInk else TransitColors.Subtle,
+                        color = if (journey.usesAutoEstimate) TransitColors.TealDark else TransitColors.Subtle,
                         maxLines = 1
                     )
                 }
@@ -701,13 +736,12 @@ private fun ExternalRedirectSection(
     onOpenOla: (() -> Unit)?,
     onOpenRapido: (() -> Unit)?,
     onOpenUber: (() -> Unit)?,
-    onOpenMaps: (() -> Unit)?,
     onOpenFlights: (() -> Unit)?
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (emphasizeRides) TransitColors.OlaGreenTint else TransitColors.Card)
+            .background(if (emphasizeRides) TransitColors.TealTint else TransitColors.Card)
             .padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -749,7 +783,7 @@ private fun ExternalRedirectSection(
             }
         }
 
-        if (onOpenOla != null || onOpenRapido != null || onOpenUber != null || onOpenMaps != null) {
+        if (onOpenOla != null || onOpenRapido != null || onOpenUber != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -761,10 +795,9 @@ private fun ExternalRedirectSection(
                 onOpenOla?.let { openOla ->
                     ExternalRedirectPill(
                         label = s.bookOnOla,
-                        icon = if (emphasizeRides) TransitIcons.Auto else TransitIcons.Car,
+                        provider = TransitProvider.OLA_AUTO,
                         containerColor = if (emphasizeRides) TransitColors.Teal else TransitColors.Card,
-                        contentColor = if (emphasizeRides) Color.White else TransitColors.Ink,
-                        iconTint = if (emphasizeRides) TransitColors.OlaLime else TransitColors.Teal,
+                        contentColor = if (emphasizeRides) Color.White else TransitColors.Obsidian,
                         border = if (emphasizeRides) TealPillBorder else SubtlePillBorder,
                         onClick = openOla
                     )
@@ -772,10 +805,9 @@ private fun ExternalRedirectSection(
                 onOpenRapido?.let { openRapido ->
                     ExternalRedirectPill(
                         label = s.bookOnRapido,
-                        icon = TransitIcons.Bike,
+                        provider = TransitProvider.RAPIDO,
                         containerColor = if (emphasizeRides) TransitColors.Obsidian else TransitColors.Card,
-                        contentColor = if (emphasizeRides) Color.White else TransitColors.Ink,
-                        iconTint = if (emphasizeRides) TransitColors.OlaLime else TransitColors.OlaAmber,
+                        contentColor = if (emphasizeRides) Color.White else TransitColors.Obsidian,
                         border = if (emphasizeRides) ObsidianPillBorder else SubtlePillBorder,
                         onClick = openRapido
                     )
@@ -783,23 +815,11 @@ private fun ExternalRedirectSection(
                 onOpenUber?.let { openUber ->
                     ExternalRedirectPill(
                         label = s.bookOnUber,
-                        icon = TransitIcons.Car,
+                        provider = TransitProvider.UBER,
                         containerColor = if (emphasizeRides) TransitColors.Obsidian else TransitColors.Card,
-                        contentColor = if (emphasizeRides) Color.White else TransitColors.Ink,
-                        iconTint = if (emphasizeRides) Color.White else TransitColors.Obsidian,
+                        contentColor = if (emphasizeRides) Color.White else TransitColors.Obsidian,
                         border = if (emphasizeRides) ObsidianPillBorder else SubtlePillBorder,
                         onClick = openUber
-                    )
-                }
-                onOpenMaps?.let { openMaps ->
-                    ExternalRedirectPill(
-                        label = s.openInMaps,
-                        icon = TransitIcons.Navigation,
-                        containerColor = TransitColors.Card,
-                        contentColor = TransitColors.Ink,
-                        iconTint = TransitColors.Walk,
-                        border = SubtlePillBorder,
-                        onClick = openMaps
                     )
                 }
             }
@@ -819,11 +839,9 @@ private fun ExternalRedirectSection(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                 ) {
-                    Icon(
-                        imageVector = TransitIcons.Flight,
-                        contentDescription = null,
-                        tint = TransitColors.OlaLime,
-                        modifier = Modifier.size(18.dp)
+                    ProviderLogoBadge(
+                        provider = TransitProvider.FLIGHT_IXU,
+                        size = 20.dp
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -852,10 +870,9 @@ private fun ExternalRedirectSection(
 @Composable
 private fun ExternalRedirectPill(
     label: String,
-    icon: ImageVector,
+    provider: TransitProvider,
     containerColor: Color,
     contentColor: Color,
-    iconTint: Color,
     border: BorderStroke,
     onClick: () -> Unit
 ) {
@@ -871,13 +888,11 @@ private fun ExternalRedirectPill(
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp)
+            ProviderLogoBadge(
+                provider = provider,
+                size = 20.dp
             )
             Text(
                 text = label,
@@ -951,7 +966,7 @@ private fun TimelineBadgeRail(
                     val cx = size.width / 2f
                     val centerY = 18.dp.toPx()
                     val strokePx = lineWidth.toPx()
-                    val prevColor = previousLeg?.let(::legAccentColor)
+                    val prevColor = previousLeg?.let(::legLineColor)
                     val prevStrokePx = previousLeg?.let { legLineStrokeWidth(it).toPx() } ?: 0f
                     val prevPathEffect = if (previousLeg != null && legUsesDashedLine(previousLeg)) {
                         LegDashEffect
@@ -960,7 +975,7 @@ private fun TimelineBadgeRail(
                     }
                     val outPathEffect = if (dashedLine) LegDashEffect else null
                     val alightY = (size.height - 26.dp.toPx()).coerceAtLeast(centerY + 24.dp.toPx())
-                    val belowAlightColor = if (dashedBelowAlight) TransitColors.BorderStrong else lineColor
+                    val belowAlightColor = if (dashedBelowAlight) TransferLineColor else lineColor
                     val belowAlightStrokePx = if (dashedBelowAlight) 2.5.dp.toPx() else strokePx
                     val belowAlightEffect = if (dashedBelowAlight) TransferDashEffect else null
                     val alightRadiusPx = 5.dp.toPx()
@@ -1045,6 +1060,7 @@ private fun TimelineBadgeRail(
 @Composable
 private fun WalkTimelineRow(
     leg: JourneyLeg.WalkLeg,
+    nextBus: JourneyLeg.BusLeg?,
     previousLeg: JourneyLeg?,
     s: Strings,
     mr: Boolean
@@ -1052,8 +1068,15 @@ private fun WalkTimelineRow(
     val headline = remember(leg, s) {
         "${s.walk} ${s.minutes(leg.durationMinutes)} (${s.meters(leg.distanceMeters)})"
     }
-    val routeText = remember(leg, mr) {
-        "${localized(leg.fromNameEn, leg.fromNameMr, mr)} → ${localized(leg.toNameEn, leg.toNameMr, mr)}"
+    val routeText = remember(leg, mr, nextBus) {
+        if (nextBus != null) {
+            val stop = localized(nextBus.boardStopNameEn, nextBus.boardStopNameMr, mr)
+            val arrival = formatMinutesOfDay(leg.arriveMinutes)
+            if (mr) "$stop बस थांब्यापर्यंत चाला · अंदाजे $arrival"
+            else "Walk to the bus stop at $stop · arrive around $arrival"
+        } else {
+            "${localized(leg.fromNameEn, leg.fromNameMr, mr)} → ${localized(leg.toNameEn, leg.toNameMr, mr)}"
+        }
     }
 
     Row(
@@ -1066,9 +1089,9 @@ private fun WalkTimelineRow(
 
         TimelineBadgeRail(
             icon = TransitIcons.Walk,
-            badgeColor = TransitColors.Walk,
+            badgeColor = TransitColors.Obsidian,
             iconTint = Color.White,
-            lineColor = TransitColors.Walk,
+            lineColor = WalkLineColor,
             lineWidth = 3.dp,
             dashedLine = true,
             previousLeg = previousLeg
@@ -1098,15 +1121,35 @@ private fun WalkTimelineRow(
     }
 }
 
+// Use the planner's segment order. Keep names alone when the timings cannot be reconciled.
+private fun intermediateTimes(leg: JourneyLeg.BusLeg, dataset: TransitDataset): List<Int> {
+    val ids = dataset.routesById[leg.routeId]?.orderedStopIds ?: return emptyList()
+    val start = ids.indices.firstOrNull {
+        ids[it] == leg.boardStopId && ids.getOrNull(it + leg.stopCount) == leg.alightStopId
+    } ?: return emptyList()
+    val segments = dataset.segmentTimes.associateBy { it.fromStopId to it.toStopId }
+    var time = leg.departMinutes
+    val arrivals = (start until start + leg.stopCount).map { i ->
+        val from = ids[i]
+        val next = ids[i + 1]
+        val segment = segments[from to next] ?: segments[next to from] ?: return emptyList()
+        time += segment.durationMinutes.coerceAtLeast(1)
+        time
+    }
+    return if (time == leg.arriveMinutes) arrivals.dropLast(1) else emptyList()
+}
+
 @Composable
 private fun BusTimelineRow(
     leg: JourneyLeg.BusLeg,
+    dataset: TransitDataset?,
     previousLeg: JourneyLeg?,
     s: Strings,
     mr: Boolean,
     hasNext: Boolean
 ) {
-    var expanded by remember(leg.routeId, leg.boardStopId, leg.departMinutes) { mutableStateOf(false) }
+    var expanded by remember(leg.routeId, leg.boardStopId, leg.departMinutes) { mutableStateOf(true) }
+    val times = remember(leg, dataset) { dataset?.let { intermediateTimes(leg, it) }.orEmpty() }
     val stops = remember(leg, mr) {
         if (mr && leg.intermediateStopNamesMr.isNotEmpty()) {
             leg.intermediateStopNamesMr
@@ -1127,7 +1170,7 @@ private fun BusTimelineRow(
     }
     val alightText = remember(leg, s, mr) {
         val alightName = localized(leg.alightStopNameEn, leg.alightStopNameMr, mr)
-        "${s.getOffAt} · $alightName · ${formatMinutesOfDay(leg.arriveMinutes)}"
+        "${s.getOffAt} · $alightName · ≈ ${formatMinutesOfDay(leg.arriveMinutes)}"
     }
     val sourceText = remember(leg, s) {
         "${s.source}: ${leg.source} · ${s.verified} ${leg.verifiedDate}"
@@ -1143,9 +1186,9 @@ private fun BusTimelineRow(
 
         TimelineBadgeRail(
             icon = TransitIcons.Bus,
-            badgeColor = TransitColors.OlaGreen,
+            badgeColor = TransitColors.Teal,
             iconTint = Color.White,
-            lineColor = TransitColors.OlaGreen,
+            lineColor = TransitColors.Teal,
             lineWidth = 4.dp,
             dashedLine = false,
             previousLeg = previousLeg,
@@ -1162,7 +1205,8 @@ private fun BusTimelineRow(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    text = s.boardAt,
+                    text = if (mr) "अंदाजे ${formatMinutesOfDay(leg.departMinutes)} वाजता बसमध्ये चढा"
+                        else "Board around ${formatMinutesOfDay(leg.departMinutes)} at",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold
@@ -1221,15 +1265,24 @@ private fun BusTimelineRow(
                 )
             }
 
-            Text(
-                text = waitAndFareText,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = TransitColors.Muted
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ProviderLogoBadge(
+                    provider = TransitProvider.SMART_CITY_BUS,
+                    size = 18.dp
+                )
+                Text(
+                    text = waitAndFareText,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    color = TransitColors.Muted
+                )
+            }
 
             if (stops.isNotEmpty()) {
                 Row(
@@ -1237,7 +1290,7 @@ private fun BusTimelineRow(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .clip(ExpanderShape)
-                        .background(TransitColors.SurfaceSubtle)
+                        .background(TransitColors.IconBg)
                         .clickable(role = Role.Button) { expanded = !expanded }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1264,7 +1317,13 @@ private fun BusTimelineRow(
                         modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        stops.forEach { stopName ->
+                        if (times.isNotEmpty()) {
+                            Text(
+                                if (mr) "थांब्यांवरील अंदाजित वेळा" else "Estimated stop times",
+                                style = MaterialTheme.typography.labelMedium, color = TransitColors.TealDark
+                            )
+                        }
+                        stops.forEachIndexed { index, stopName ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1276,9 +1335,13 @@ private fun BusTimelineRow(
                                 )
                                 Text(
                                     text = stopName,
+                                    modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                     color = TransitColors.Muted
                                 )
+                                times.getOrNull(index)?.let {
+                                    Text(formatMinutesOfDay(it), style = MaterialTheme.typography.labelMedium, color = TransitColors.Ink)
+                                }
                             }
                         }
                     }
@@ -1384,9 +1447,9 @@ private fun AutoTimelineRow(
 
         TimelineBadgeRail(
             icon = TransitIcons.Auto,
-            badgeColor = TransitColors.OlaAmber,
+            badgeColor = TransitColors.TealDark,
             iconTint = Color.White,
-            lineColor = TransitColors.OlaAmber,
+            lineColor = TransitColors.TealDark,
             lineWidth = 3.5.dp,
             dashedLine = true,
             previousLeg = previousLeg
@@ -1414,18 +1477,28 @@ private fun AutoTimelineRow(
             )
             Surface(
                 shape = CompactBadgeShape,
-                color = TransitColors.AutoTint
+                color = TransitColors.TealTint,
+                border = AutoBadgeBorder
             ) {
-                Text(
-                    text = fareEstText,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = TransitColors.WarnInk,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(start = 5.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ProviderLogoBadge(
+                        provider = TransitProvider.OLA_AUTO,
+                        size = 18.dp
+                    )
+                    Text(
+                        text = fareEstText,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = TransitColors.TealDark
+                    )
+                }
             }
             Text(
                 text = s.autoWarning,
@@ -1433,7 +1506,7 @@ private fun AutoTimelineRow(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
                 ),
-                color = TransitColors.WarnInk
+                color = TransitColors.Muted
             )
         }
     }
@@ -1457,7 +1530,7 @@ private fun ArrivalTimelineRow(
             icon = TransitIcons.CheckCircle,
             badgeColor = TransitColors.Obsidian,
             iconTint = TransitColors.OlaLime,
-            lineColor = legAccentColor(previousLeg),
+            lineColor = legLineColor(previousLeg),
             lineWidth = legLineStrokeWidth(previousLeg),
             dashedLine = legUsesDashedLine(previousLeg),
             previousLeg = previousLeg,

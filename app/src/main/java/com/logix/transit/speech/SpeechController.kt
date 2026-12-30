@@ -42,14 +42,15 @@ class SpeechController(context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
+    private var currentUtterance: String? = null
     private var pendingSpeech: Pair<String, AppLanguage>? = null
 
     fun startListening(language: AppLanguage, onFinalResult: (String) -> Unit) {
         runOnMain {
             if (released) return@runOnMain
             stopSpeakingInternal()
+            destroyRecognizerInternal()
             activeLanguage = language
-            activeCallback = onFinalResult
 
             if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
                 _state.update {
@@ -67,10 +68,10 @@ class SpeechController(context: Context) {
             }
 
             try {
-                destroyRecognizerInternal()
                 val sr = SpeechRecognizer.createSpeechRecognizer(appContext)
-                sr.setRecognitionListener(createListener())
                 recognizer = sr
+                activeCallback = onFinalResult
+                sr.setRecognitionListener(createListener(sr))
 
                 val localeTag = if (language == AppLanguage.MR) "mr-IN" else "en-IN"
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -90,6 +91,7 @@ class SpeechController(context: Context) {
                 }
                 sr.startListening(intent)
             } catch (_: Throwable) {
+                destroyRecognizerInternal()
                 _state.update {
                     it.copy(
                         isListening = false,
@@ -117,12 +119,7 @@ class SpeechController(context: Context) {
 
     fun cancelListening() {
         runOnMain {
-            activeCallback = null
-            try {
-                recognizer?.cancel()
-            } catch (_: Throwable) {
-                // Ignore cancel errors
-            }
+            destroyRecognizerInternal()
             _state.update {
                 it.copy(
                     isListening = false,
@@ -137,7 +134,7 @@ class SpeechController(context: Context) {
         val script = buildJourneySpeechScript(journey, language)
         runOnMain {
             if (released) return@runOnMain
-            if (_state.value.isListening) {
+            if (activeCallback != null) {
                 cancelListening()
             }
             val engine = tts
@@ -159,6 +156,7 @@ class SpeechController(context: Context) {
     fun release() {
         runOnMain {
             released = true
+            currentUtterance = null
             activeCallback = null
             pendingSpeech = null
             destroyRecognizerInternal()
@@ -178,26 +176,24 @@ class SpeechController(context: Context) {
         if (tts != null || released) return
         try {
             tts = TextToSpeech(appContext) { status ->
-                runOnMain {
-                    if (released) return@runOnMain
+                mainHandler.post {
+                    if (released) return@post
                     if (status == TextToSpeech.SUCCESS) {
                         ttsReady = true
                         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                            override fun onStart(utteranceId: String?) {
-                                _state.update { it.copy(isSpeaking = true, errorMessage = null) }
-                            }
+                            override fun onStart(utteranceId: String?) = Unit
 
                             override fun onDone(utteranceId: String?) {
-                                _state.update { it.copy(isSpeaking = false) }
+                                finishSpeech(utteranceId)
                             }
 
                             @Deprecated("Deprecated in Java")
                             override fun onError(utteranceId: String?) {
-                                _state.update { it.copy(isSpeaking = false) }
+                                finishSpeech(utteranceId, failed = true)
                             }
 
                             override fun onError(utteranceId: String?, errorCode: Int) {
-                                _state.update { it.copy(isSpeaking = false) }
+                                finishSpeech(utteranceId, failed = true)
                             }
                         })
                         val pending = pendingSpeech
@@ -208,6 +204,8 @@ class SpeechController(context: Context) {
                         }
                     } else {
                         val lang = pendingSpeech?.second ?: activeLanguage
+                        runCatching { tts?.shutdown() }
+                        tts = null
                         ttsReady = false
                         pendingSpeech = null
                         _state.update {
@@ -242,16 +240,31 @@ class SpeechController(context: Context) {
 
     private fun speakInternal(engine: TextToSpeech, text: String, language: AppLanguage) {
         val locale = if (language == AppLanguage.MR) Locale.forLanguageTag("mr-IN") else Locale.forLanguageTag("en-IN")
-        val langResult = engine.setLanguage(locale)
-        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            engine.setLanguage(Locale.ENGLISH)
-        }
         val utteranceId = "journey-${UUID.randomUUID()}"
+        currentUtterance = utteranceId
+        activeLanguage = language
         _state.update { it.copy(isSpeaking = true, errorMessage = null) }
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val started = runCatching {
+            val supported = engine.setLanguage(locale) >= 0 ||
+                (language == AppLanguage.EN && engine.setLanguage(Locale.ENGLISH) >= 0)
+            supported && engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
+        }.getOrDefault(false)
+        if (!started) finishSpeech(utteranceId, failed = true)
+    }
+
+    private fun finishSpeech(id: String?, failed: Boolean = false) = runOnMain {
+        if (id == null || id != currentUtterance) return@runOnMain
+        currentUtterance = null
+        val error = when {
+            !failed -> null
+            activeLanguage == AppLanguage.MR -> "मराठी आवाज उपलब्ध नाही. फोनच्या आवाज सेटिंग्ज तपासा."
+            else -> "Couldn’t read the trip. Check your phone’s text-to-speech settings."
+        }
+        _state.update { it.copy(isSpeaking = false, errorMessage = error) }
     }
 
     private fun stopSpeakingInternal() {
+        currentUtterance = null
         pendingSpeech = null
         try {
             tts?.stop()
@@ -262,17 +275,18 @@ class SpeechController(context: Context) {
     }
 
     private fun destroyRecognizerInternal() {
-        try {
-            recognizer?.cancel()
-            recognizer?.destroy()
-        } catch (_: Throwable) {
-            // Ignore destroy errors
-        }
+        val previous = recognizer
         recognizer = null
+        activeCallback = null
+        runCatching { previous?.cancel() }
+        runCatching { previous?.destroy() }
     }
 
-    private fun createListener(): RecognitionListener = object : RecognitionListener {
+    private fun createListener(source: SpeechRecognizer): RecognitionListener = object : RecognitionListener {
+        private fun isCurrent() = recognizer === source && activeCallback != null
+
         override fun onReadyForSpeech(params: Bundle?) {
+            if (!isCurrent()) return
             _state.update { it.copy(isListening = true, errorMessage = null) }
         }
 
@@ -281,10 +295,12 @@ class SpeechController(context: Context) {
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 
         override fun onEndOfSpeech() {
+            if (!isCurrent()) return
             _state.update { it.copy(isListening = false) }
         }
 
         override fun onError(error: Int) {
+            if (!isCurrent()) return
             val lang = activeLanguage
             activeCallback = null
             val message = when (error) {
@@ -315,14 +331,17 @@ class SpeechController(context: Context) {
             _state.update {
                 it.copy(
                     isListening = false,
+                    partialText = "",
                     errorMessage = message
                 )
             }
         }
 
         override fun onResults(results: Bundle?) {
+            if (!isCurrent()) return
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val best = matches?.firstOrNull()?.trim().orEmpty()
+            val best = matches?.firstOrNull { it.isNotBlank() }?.trim()
+                ?: return onError(SpeechRecognizer.ERROR_NO_MATCH)
             val callback = activeCallback
             activeCallback = null
             _state.update {
@@ -338,6 +357,7 @@ class SpeechController(context: Context) {
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!isCurrent()) return
             val partial = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
@@ -352,6 +372,15 @@ class SpeechController(context: Context) {
     }
 
     private fun buildJourneySpeechScript(journey: Journey, language: AppLanguage): String {
+        val drive = journey.legs.singleOrNull() as? JourneyLeg.AutoLeg
+        if (journey.id == "own_vehicle" && drive != null) {
+            val distance = "%.1f".format(drive.distanceMeters / 1000.0)
+            return if (language == AppLanguage.MR) {
+                "तुमच्या वाहनाने ${drive.toNameMr.ifBlank { drive.toNameEn }} पर्यंत $distance किलोमीटर. अंदाजे ${journey.totalDurationMinutes} मिनिटे. इंधन खर्च सुमारे ${journey.fareMinInr} रुपये."
+            } else {
+                "Your trip to ${drive.toNameEn} is $distance kilometres and takes about ${journey.totalDurationMinutes} minutes. Estimated fuel cost is ${journey.fareMinInr} rupees."
+            }
+        }
         val sb = StringBuilder()
         if (language == AppLanguage.MR) {
             val fareText = if (journey.fareMinInr == journey.fareMaxInr) {
@@ -373,7 +402,8 @@ class SpeechController(context: Context) {
                     is JourneyLeg.BusLeg -> {
                         val board = leg.boardStopNameMr.ifBlank { leg.boardStopNameEn }
                         val alight = leg.alightStopNameMr.ifBlank { leg.alightStopNameEn }
-                        sb.append("टप्पा $stepNum: संभाव्य नमुना बस मार्ग ${leg.routeNumber}, $board ते $alight. प्रत्यक्ष बस क्रमांक आणि थांबे तपासा. सुमारे ${leg.inVehicleMinutes} मिनिटे, अंदाजित भाडे ${leg.fareInr} रुपये. ")
+                        val toward = leg.headsignMr.ifBlank { leg.headsignEn }
+                        sb.append("टप्पा $stepNum: $board येथे अंदाजे ${formatMinutesOfDay(leg.departMinutes)} वाजता $toward कडे जाणाऱ्या ${leg.routeNumber} क्रमांकाच्या बसमध्ये चढा. ${leg.stopCount} थांब्यांनंतर अंदाजे ${formatMinutesOfDay(leg.arriveMinutes)} वाजता $alight येथे उतरा. अंदाजित भाडे ${leg.fareInr} रुपये. ")
                     }
                     is JourneyLeg.AutoLeg -> {
                         val from = leg.fromNameMr.ifBlank { leg.fromNameEn }
@@ -395,10 +425,13 @@ class SpeechController(context: Context) {
                 val stepNum = idx + 1
                 when (leg) {
                     is JourneyLeg.WalkLeg -> {
-                        sb.append("Step $stepNum: Walk ${leg.distanceMeters} meters from ${leg.fromNameEn} to ${leg.toNameEn}, about ${leg.durationMinutes} minutes. ")
+                        val nextBus = journey.legs.getOrNull(idx + 1) as? JourneyLeg.BusLeg
+                        val target = nextBus?.let { "the bus stop at ${it.boardStopNameEn}" } ?: leg.toNameEn
+                        sb.append("Step $stepNum: Walk ${leg.distanceMeters} meters from ${leg.fromNameEn} to $target, about ${leg.durationMinutes} minutes. ")
                     }
                     is JourneyLeg.BusLeg -> {
-                        sb.append("Step $stepNum: Possible demo bus corridor ${leg.routeNumber} from ${leg.boardStopNameEn} to ${leg.alightStopNameEn}; confirm the actual bus number and stops. About ${leg.inVehicleMinutes} minutes, estimated fare ${leg.fareInr} rupees. ")
+                        val stops = if (leg.stopCount == 1) "one stop" else "${leg.stopCount} stops"
+                        sb.append("Step $stepNum: At ${leg.boardStopNameEn}, board bus ${leg.routeNumber} toward ${leg.headsignEn} around ${formatMinutesOfDay(leg.departMinutes)}. Ride $stops and get off at ${leg.alightStopNameEn} around ${formatMinutesOfDay(leg.arriveMinutes)}. Estimated fare ${leg.fareInr} rupees. ")
                     }
                     is JourneyLeg.AutoLeg -> {
                         sb.append("Step $stepNum: Take an auto rickshaw from ${leg.fromNameEn} to ${leg.toNameEn}, ${leg.durationMinutes} minutes, estimated fare ${leg.estimatedFareMinInr} to ${leg.estimatedFareMaxInr} rupees. ")

@@ -31,6 +31,17 @@ data class LatLon(
     val lon: Double
 )
 
+@Serializable
+data class RoadGraph(
+    val version: Int,
+    val attribution: String,
+    val nodes: List<LatLon>,
+    val edges: List<RoadEdge>
+)
+
+@Serializable
+data class RoadEdge(val from: Int, val to: Int, val oneWay: Int = 0)
+
 data class Stop(
     val id: String,
     val nameEn: String,
@@ -138,7 +149,8 @@ data class TransitDataset(
     val places: List<Place>,
     val attribution: String,
     val helplineNumber: String,
-    val crowdEvents: List<CrowdEvidence> = emptyList()
+    val crowdEvents: List<CrowdEvidence> = emptyList(),
+    val roadGraph: RoadGraph? = null
 ) {
     val stopsById: Map<String, Stop> = stops.associateBy { it.id }
     val routesById: Map<String, TransitRoute> = routes.associateBy { it.routeId }
@@ -151,7 +163,7 @@ data class JourneyRequest(
     val originLabel: String = "",
     val destinationLabel: String = "",
     val timeMode: TimeMode = TimeMode.DEPART_AT,
-    val timeMinutesOfDay: Int = 540, // 09:00
+    val timeMinutesOfDay: Int = java.time.LocalTime.now(java.time.ZoneId.of("Asia/Kolkata")).toSecondOfDay() / 60,
     val language: AppLanguage = AppLanguage.EN,
     val maxFareInr: Int? = null,
     val maxWalkMeters: Int? = null,

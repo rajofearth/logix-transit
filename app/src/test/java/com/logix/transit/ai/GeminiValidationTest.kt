@@ -334,6 +334,29 @@ class GeminiValidationTest {
     }
 
     @Test
+    fun validateExplanationStripsLeakedInternalJourneyIdsFromProse() {
+        val candidates = listOf(sampleJourney("j_540_abc123"), sampleJourney("j_540_def456"))
+
+        val leakedJson = """
+            {
+              "recommendedJourneyId": "j_540_abc123",
+              "headlineEn": "Fastest bus option (j_540_abc123) saves 10 min.",
+              "headlineMr": "वेगवान बस पर्याय (j_540_abc123) १० मिनिटे वाचवतो.",
+              "tradeoffNoteEn": "Take the direct bus j_540_abc123 , cheaper than the alternate (j_540_def456).",
+              "tradeoffNoteMr": "थेट बस j_540_abc123 , पर्यायापेक्षा स्वस्त (j_540_def456)."
+            }
+        """.trimIndent()
+
+        val result = GeminiSchemaValidator.validateExplanation(leakedJson, candidates, "gemini-3.5-flash-lite")
+        assertNotNull(result)
+        assertEquals("j_540_abc123", result!!.recommendedJourneyId)
+        assertEquals("Fastest bus option saves 10 min.", result.headlineEn)
+        assertEquals("वेगवान बस पर्याय १० मिनिटे वाचवतो.", result.headlineMr)
+        assertEquals("Take the direct bus, cheaper than the alternate.", result.tradeoffNoteEn)
+        assertEquals("थेट बस, पर्यायापेक्षा स्वस्त.", result.tradeoffNoteMr)
+    }
+
+    @Test
     fun serviceFallsBackCleanlyWhenApiKeyIsBlank() = runBlocking {
         val service = GeminiTransitService { "" }
         val parseResult = service.parseQuery("Railway Station to Prozone", baseRequest, samplePlaces)

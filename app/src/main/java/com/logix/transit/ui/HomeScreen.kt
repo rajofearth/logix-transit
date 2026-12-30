@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -28,6 +29,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +52,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -62,8 +65,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -85,19 +86,30 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -106,33 +118,79 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.logix.transit.data.RouteHistoryEntry
+import com.logix.transit.data.UserVehicleProfile
+import com.logix.transit.data.VehiclePreset
 import com.logix.transit.domain.AccessibilityStatus
 import com.logix.transit.domain.AppLanguage
-import com.logix.transit.domain.CertaintyLevel
 import com.logix.transit.domain.CrowdContext
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.JourneyRequest
 import com.logix.transit.domain.NoJourneyReason
 import com.logix.transit.domain.Place
+import com.logix.transit.domain.RideComparisonOption
+import com.logix.transit.domain.RideOptionKind
 import com.logix.transit.domain.RouteObjective
 import com.logix.transit.domain.TimeMode
 import com.logix.transit.domain.TransitMode
 import com.logix.transit.domain.formatMinutesOfDay
 import com.logix.transit.map.TransitMapView
 import com.logix.transit.ui.theme.TransitColors
+import java.util.Locale
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 
-private val SoftSurface = Color(0xFFF8FAFC)
-private val PillTrackBg = Color(0xFFF1F5F9)
-private val DividerSubtle = Color(0xFFF1F5F9)
-private val HandleColor = Color(0xFFCBD5E1)
-private val SelectedRowTint = Color(0xFFF0FDFA)
+// Harmonized flagship sheet detents (fraction of screen height visible to map)
+private const val SHEET_EXPANDED_MAP_FRACTION = 0.14f   // 86% sheet for browsing
+private const val SHEET_COLLAPSED_MAP_FRACTION = 0.74f  // 74% live map / satellite exploration
+private const val MIN_DRAG_MAP_FRACTION = 0.14f
+private const val MAX_DRAG_MAP_FRACTION = 0.76f
+private const val FLICK_VELOCITY_PX_PER_SEC = 520f
+
+private fun defaultMapFractionFor(step: HomeFlowStep): Float = when (step) {
+    HomeFlowStep.SEARCH -> 0.48f
+    HomeFlowStep.OPTIONS -> 0.34f
+    HomeFlowStep.ACTIVE_TRIP -> 0.28f
+}
+
+private fun resolveSheetTargetDetent(
+    currentFraction: Float,
+    balancedFraction: Float,
+    velocityPxPerSec: Float
+): Float {
+    val expanded = SHEET_EXPANDED_MAP_FRACTION
+    val collapsed = SHEET_COLLAPSED_MAP_FRACTION
+
+    // Quick flick UP -> expand sheet (reveal more content)
+    if (velocityPxPerSec < -FLICK_VELOCITY_PX_PER_SEC) {
+        return if (currentFraction > balancedFraction + 0.04f) balancedFraction else expanded
+    }
+    // Quick flick DOWN -> collapse sheet (reveal full map / satellite view)
+    if (velocityPxPerSec > FLICK_VELOCITY_PX_PER_SEC) {
+        return if (currentFraction < balancedFraction - 0.04f) balancedFraction else collapsed
+    }
+
+    // Gentle drag: project lightly with release velocity and snap to nearest detent
+    val projected = (currentFraction + (velocityPxPerSec / 4000f).coerceIn(-0.08f, 0.08f))
+        .coerceIn(expanded, collapsed)
+    val detents = listOf(expanded, balancedFraction, collapsed)
+    return detents.minBy { abs(it - projected) }
+}
+
+private val SheetSnapSpring = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMedium
+)
+
+private val HandleIdleColor = Color(0xFFCBD5E1)
 private val OfflineDotColor = Color(0xFF94A3B8)
-private val RapidoChipYellow = Color(0xFFFACC15)
-private val OlaChipAccent = Color(0xFFA3E635)
+private val SelectedRowTint = Color(0xFFF0FDFA)
+private val ListeningBannerTint = Color(0xFFFEF2F2)
 
 private val BudgetOptions: List<Int?> = listOf(null, 10, 15, 25, 50)
 private val MaxWalkOptions: List<Int?> = listOf(null, 400, 800)
@@ -145,8 +203,7 @@ private data class PopularDestination(
     val subtitleEn: String,
     val subtitleMr: String,
     val icon: ImageVector,
-    val iconTint: Color = TransitColors.Obsidian,
-    val circleBg: Color = PillTrackBg,
+    val featured: Boolean = false,
     val highlightFlights: Boolean = false
 )
 
@@ -158,8 +215,7 @@ private val PopularDestinations: List<PopularDestination> = listOf(
         subtitleEn = "Chikalthana · Shopping & Cinema",
         subtitleMr = "चिकलठाणा · मॉल आणि सिनेमा",
         icon = TransitIcons.Star,
-        iconTint = TransitColors.Teal,
-        circleBg = TransitColors.TealTint
+        featured = true
     ),
     PopularDestination(
         query = "Airport",
@@ -168,8 +224,7 @@ private val PopularDestinations: List<PopularDestination> = listOf(
         subtitleEn = "Chhatrapati Sambhajinagar · Flights",
         subtitleMr = "छत्रपती संभाजीनगर · विमाने",
         icon = TransitIcons.Flight,
-        iconTint = TransitColors.TealDark,
-        circleBg = TransitColors.OlaLimeSoft,
+        featured = true,
         highlightFlights = true
     ),
     PopularDestination(
@@ -194,9 +249,7 @@ private val PopularDestinations: List<PopularDestination> = listOf(
         titleMr = "घाटी रुग्णालय",
         subtitleEn = "Panchakki Road · Govt Medical",
         subtitleMr = "पाणचक्की रोड · शासकीय रुग्णालय",
-        icon = TransitIcons.Shield,
-        iconTint = TransitColors.Dest,
-        circleBg = TransitColors.AlertBg
+        icon = TransitIcons.Shield
     ),
     PopularDestination(
         query = "CBS",
@@ -226,8 +279,8 @@ private val PopularDestinations: List<PopularDestination> = listOf(
 
 private data class RideOptionUi(
     val icon: ImageVector,
-    val circleBg: Color,
-    val iconTint: Color,
+    val primaryProvider: TransitProvider,
+    val secondaryProvider: TransitProvider?,
     val title: String,
     val etaWindow: String,
     val subtitle: String,
@@ -239,20 +292,40 @@ private data class RideOptionUi(
 @Composable
 fun HomeScreen(vm: TransitViewModel) {
     val st by vm.state.collectAsState()
+    val onMyLocation = rememberLocationPickup(vm)
+    LaunchedEffect(st.loading) {
+        if (!st.loading && st.request.originPlaceId == null) onMyLocation()
+    }
+    LaunchedEffect(st.flowStep) {
+        while (st.flowStep == HomeFlowStep.OPTIONS) {
+            vm.refreshClock()
+            kotlinx.coroutines.delay(5000)
+        }
+    }
     val context = LocalContext.current
     val lang = st.request.language
     val mr = lang == AppLanguage.MR
     val s = remember(lang) { Strings(lang) }
     var showKeyDialog by remember { mutableStateOf(false) }
 
-    // Per-step map height toggle; cleanly resets on step change
-    var mapToggled by remember(st.flowStep) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val mapFractionAnim = remember { Animatable(defaultMapFractionFor(st.flowStep)) }
+    var isSheetDragging by remember { mutableStateOf(false) }
+
+    // Smoothly glide to each flow step's balanced detent on step transitions
+    LaunchedEffect(st.flowStep) {
+        isSheetDragging = false
+        mapFractionAnim.animateTo(
+            targetValue = defaultMapFractionFor(st.flowStep),
+            animationSpec = SheetSnapSpring
+        )
+    }
 
     val journeys = st.planResult?.journeys ?: emptyList()
     val selected = remember(journeys, st.selectedJourneyId) {
         journeys.firstOrNull { it.id == st.selectedJourneyId } ?: journeys.firstOrNull()
     }
-    val detail = remember(journeys, st.detailJourneyId) {
+    val detail = st.personalJourney?.takeIf { it.id == st.detailJourneyId } ?: remember(journeys, st.detailJourneyId) {
         journeys.firstOrNull { it.id == st.detailJourneyId }
     }
     val crowdHotspots = remember(st.crowdHotspots, selected) {
@@ -270,205 +343,408 @@ fun HomeScreen(vm: TransitViewModel) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(TransitColors.Card)
     ) {
-        val targetFraction = when (st.flowStep) {
-            HomeFlowStep.SEARCH -> if (mapToggled) 0.26f else 0.50f
-            HomeFlowStep.OPTIONS -> if (mapToggled) 0.56f else 0.34f
-            HomeFlowStep.ACTIVE_TRIP -> if (mapToggled) 0.52f else 0.28f
-        }
-        val targetMapHeight = maxHeight * targetFraction
-        val mapHeight by animateDpAsState(
-            targetValue = targetMapHeight,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            label = "mapHeight"
-        )
-        val sheetOverlap = 28.dp
-        val isMapLargerThanDefault = when (st.flowStep) {
-            HomeFlowStep.SEARCH -> !mapToggled
-            HomeFlowStep.OPTIONS -> mapToggled
-            HomeFlowStep.ACTIVE_TRIP -> mapToggled
-        }
+        val density = LocalDensity.current
+        val maxHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val balancedFraction = defaultMapFractionFor(st.flowStep)
+        val currentFraction = mapFractionAnim.value
+        val mapHeight = maxHeight * currentFraction
+        val mapCanvasHeight = (mapHeight + 48.dp).coerceAtMost(maxHeight)
+        val isSheetExpanded = currentFraction <= (SHEET_EXPANDED_MAP_FRACTION + balancedFraction) * 0.5f
+
+        val isSatellite = st.mapStyleMode == MapStyleMode.SATELLITE
+        val is3d = st.mapStyleMode == MapStyleMode.THREE_D
+
         val mapJourneys = remember(st.flowStep, journeys) {
             if (st.flowStep == HomeFlowStep.SEARCH) emptyList() else journeys
         }
-        val mapSelected = remember(st.flowStep, selected) {
+        val mapSelected = detail ?: remember(st.flowStep, selected) {
             if (st.flowStep == HomeFlowStep.SEARCH) null else selected
         }
         val onOpenKey = remember { { showKeyDialog = true } }
-        val onMyLocation = remember(vm) {
+        val onToggleSatellite = remember(vm, st.mapStyleMode) {
             {
-                vm.setMyLocationAsOrigin()
-                vm.recenter()
+                vm.setMapStyleMode(
+                    if (st.mapStyleMode == MapStyleMode.SATELLITE) MapStyleMode.STANDARD
+                    else MapStyleMode.SATELLITE
+                )
             }
         }
-        val onToggleExpand = remember(st.flowStep) { { mapToggled = !mapToggled } }
+        val onToggle3d = remember(vm, st.mapStyleMode) {
+            {
+                vm.setMapStyleMode(
+                    if (st.mapStyleMode == MapStyleMode.THREE_D) MapStyleMode.STANDARD
+                    else MapStyleMode.THREE_D
+                )
+            }
+        }
+        val onTapHandle = remember(balancedFraction, scope) {
+            {
+                val cur = mapFractionAnim.value
+                val target = when {
+                    cur <= SHEET_EXPANDED_MAP_FRACTION + 0.06f -> balancedFraction
+                    cur >= SHEET_COLLAPSED_MAP_FRACTION - 0.08f -> balancedFraction
+                    else -> SHEET_EXPANDED_MAP_FRACTION
+                }
+                scope.launch {
+                    mapFractionAnim.animateTo(targetValue = target, animationSpec = SheetSnapSpring)
+                }
+                Unit
+            }
+        }
 
-        // 1. Full-Bleed Map Canvas with Minimal Floating HUD
+        // Direct 1:1 finger drag modifier shared by the generous drag handle AND top header area
+        val directDragModifier = Modifier.pointerInput(maxHeightPx, balancedFraction) {
+            val velocityTracker = VelocityTracker()
+            var dragFraction = 0f
+            var cumulativeY = 0f
+            detectVerticalDragGestures(
+                onDragStart = {
+                    isSheetDragging = true
+                    dragFraction = mapFractionAnim.value
+                    cumulativeY = 0f
+                    velocityTracker.resetTracking()
+                },
+                onVerticalDrag = { change, dragAmount ->
+                    change.consume()
+                    cumulativeY += dragAmount
+                    velocityTracker.addPosition(change.uptimeMillis, Offset(0f, cumulativeY))
+                    dragFraction = (dragFraction + dragAmount / maxHeightPx)
+                        .coerceIn(MIN_DRAG_MAP_FRACTION, MAX_DRAG_MAP_FRACTION)
+                    val snapped = dragFraction
+                    scope.launch { mapFractionAnim.snapTo(snapped) }
+                },
+                onDragEnd = {
+                    isSheetDragging = false
+                    val velocityY = velocityTracker.calculateVelocity().y
+                    val target = resolveSheetTargetDetent(
+                        currentFraction = dragFraction,
+                        balancedFraction = balancedFraction,
+                        velocityPxPerSec = velocityY
+                    )
+                    scope.launch {
+                        mapFractionAnim.animateTo(
+                            targetValue = target,
+                            initialVelocity = (velocityY / maxHeightPx).coerceIn(-6f, 6f),
+                            animationSpec = SheetSnapSpring
+                        )
+                    }
+                },
+                onDragCancel = {
+                    isSheetDragging = false
+                    val target = resolveSheetTargetDetent(
+                        currentFraction = dragFraction,
+                        balancedFraction = balancedFraction,
+                        velocityPxPerSec = 0f
+                    )
+                    scope.launch {
+                        mapFractionAnim.animateTo(
+                            targetValue = target,
+                            animationSpec = SheetSnapSpring
+                        )
+                    }
+                }
+            )
+        }
+
+        // Seamless nested-scroll bridge: swipe UP anywhere on the sheet to expand first;
+        // pull DOWN at top of list to collapse sheet and explore the live map / satellite view.
+        var nestedFraction by remember { mutableFloatStateOf(balancedFraction) }
+        var nestedConsumed by remember { mutableStateOf(false) }
+
+        val sheetNestedScroll = remember(maxHeightPx, balancedFraction) {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    val dy = available.y
+                    val current = if (nestedConsumed) nestedFraction else mapFractionAnim.value
+                    if (dy < 0f && current > SHEET_EXPANDED_MAP_FRACTION + 0.002f) {
+                        val next = (current + dy / maxHeightPx)
+                            .coerceIn(MIN_DRAG_MAP_FRACTION, MAX_DRAG_MAP_FRACTION)
+                        val consumedY = (next - current) * maxHeightPx
+                        nestedFraction = next
+                        nestedConsumed = true
+                        isSheetDragging = true
+                        scope.launch { mapFractionAnim.snapTo(next) }
+                        return Offset(0f, consumedY)
+                    }
+                    return Offset.Zero
+                }
+
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource
+                ): Offset {
+                    if (source != NestedScrollSource.UserInput) return Offset.Zero
+                    val dy = available.y
+                    val current = if (nestedConsumed) nestedFraction else mapFractionAnim.value
+                    if (dy > 0f && current < MAX_DRAG_MAP_FRACTION - 0.002f) {
+                        val next = (current + dy / maxHeightPx)
+                            .coerceIn(MIN_DRAG_MAP_FRACTION, MAX_DRAG_MAP_FRACTION)
+                        val consumedY = (next - current) * maxHeightPx
+                        nestedFraction = next
+                        nestedConsumed = true
+                        isSheetDragging = true
+                        scope.launch { mapFractionAnim.snapTo(next) }
+                        return Offset(0f, consumedY)
+                    }
+                    return Offset.Zero
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    if (!nestedConsumed) return Velocity.Zero
+                    val current = nestedFraction
+                    nestedConsumed = false
+                    isSheetDragging = false
+                    // If already fully expanded and user is flinging up to scroll the list, pass fling through
+                    if (current <= SHEET_EXPANDED_MAP_FRACTION + 0.004f && available.y < 0f) {
+                        return Velocity.Zero
+                    }
+                    val target = resolveSheetTargetDetent(
+                        currentFraction = current,
+                        balancedFraction = balancedFraction,
+                        velocityPxPerSec = available.y
+                    )
+                    scope.launch {
+                        mapFractionAnim.animateTo(
+                            targetValue = target,
+                            initialVelocity = (available.y / maxHeightPx).coerceIn(-6f, 6f),
+                            animationSpec = SheetSnapSpring
+                        )
+                    }
+                    return Velocity(0f, available.y)
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                    if (!nestedConsumed) return Velocity.Zero
+                    val current = nestedFraction
+                    nestedConsumed = false
+                    isSheetDragging = false
+                    val target = resolveSheetTargetDetent(
+                        currentFraction = current,
+                        balancedFraction = balancedFraction,
+                        velocityPxPerSec = available.y
+                    )
+                    scope.launch {
+                        mapFractionAnim.animateTo(
+                            targetValue = target,
+                            animationSpec = SheetSnapSpring
+                        )
+                    }
+                    return Velocity(0f, available.y)
+                }
+            }
+        }
+
+        // 1. Live Full-Bleed Map Canvas (48dp buffer tucked cleanly behind sheet rounded corners)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(mapHeight + sheetOverlap)
+                .height(mapCanvasHeight)
         ) {
             TransitMapView(
                 modifier = Modifier.fillMaxSize(),
                 journeys = mapJourneys,
                 selectedJourney = mapSelected,
-                is3dEnabled = st.is3dEnabled,
+                is3dEnabled = is3d,
+                isSatelliteEnabled = isSatellite,
                 recenterTrigger = st.recenterTick,
+                pickup = st.dataset?.placesById?.get(st.request.originPlaceId)?.point,
                 mapPickMode = st.pickTarget != PickTarget.NONE,
                 onMapTap = vm::onMapPicked,
                 crowdHotspots = crowdHotspots
             )
+        }
 
-            // Ultra-Clean Top HUD: Profile circle left, compact Language + Key pill right
-            MinimalMapHudBar(
-                userName = st.userProfile.name,
-                isLoggedIn = st.userProfile.isLoggedIn,
-                s = s,
-                lang = lang,
-                hasKey = st.hasApiKey,
-                onProfileClick = vm::openProfile,
-                onLang = vm::setLanguage,
-                onKey = onOpenKey,
+        // 2. Floating Top Map HUD (Unclipped: Dope Avatar left, Language + Key pill right)
+        MinimalMapHudBar(
+            userName = st.userProfile.name,
+            s = s,
+            lang = lang,
+            hasKey = st.hasApiKey,
+            onProfileClick = vm::openProfile,
+            onLang = vm::setLanguage,
+            onKey = onOpenKey,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        )
+
+        // Active map-pick prompt
+        if (st.pickTarget != PickTarget.NONE) {
+            Surface(
+                color = TransitColors.Obsidian,
+                shape = RoundedCornerShape(14.dp),
+                shadowElevation = 8.dp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-            )
-
-            // Active map-pick prompt
-            if (st.pickTarget != PickTarget.NONE) {
-                Surface(
-                    color = TransitColors.Obsidian,
-                    shape = RoundedCornerShape(14.dp),
-                    shadowElevation = 6.dp,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .statusBarsPadding()
-                        .padding(top = 64.dp, start = 16.dp, end = 16.dp)
+                    .padding(top = 66.dp, start = 16.dp, end = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Icon(
+                        Icons.Default.Place,
+                        contentDescription = null,
+                        tint = TransitColors.OlaLime,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = s.tapMapToPick,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    IconButton(
+                        onClick = { vm.setPickTarget(PickTarget.NONE) },
+                        modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            Icons.Default.Place,
-                            contentDescription = null,
-                            tint = TransitColors.OlaLime,
+                            Icons.Default.Close,
+                            contentDescription = s.cancel,
+                            tint = Color.White,
                             modifier = Modifier.size(16.dp)
                         )
-                        Text(
-                            text = s.tapMapToPick,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        IconButton(
-                            onClick = { vm.setPickTarget(PickTarget.NONE) },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = s.cancel,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
                     }
                 }
             }
+        }
 
-            // Sleek floating right-edge map buttons (layout anchored to target height, zero mid-flight jump)
-            val useHorizontalControls = targetMapHeight < 248.dp
-            if (useHorizontalControls) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = sheetOverlap + 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MapControlButtons(
-                        is3dEnabled = st.is3dEnabled,
-                        isMapExpanded = isMapLargerThanDefault,
-                        s = s,
-                        onToggle3d = vm::toggle3d,
-                        onMyLocation = onMyLocation,
-                        onToggleExpand = onToggleExpand
-                    )
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 12.dp, bottom = sheetOverlap + 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    MapControlButtons(
-                        is3dEnabled = st.is3dEnabled,
-                        isMapExpanded = isMapLargerThanDefault,
-                        s = s,
-                        onToggle3d = vm::toggle3d,
-                        onMyLocation = onMyLocation,
-                        onToggleExpand = onToggleExpand
-                    )
-                }
-            }
-
-            // Subtle attribution badge
-            Surface(
-                color = Color.White.copy(alpha = 0.88f),
-                shape = RoundedCornerShape(8.dp),
+        // 3. Floating Map-Edge Controls (Satellite + 3D + MyLocation) & Attribution
+        // Tracks the draggable sheet top edge 1:1 and fades smoothly away when sheet fully expands.
+        val bottomHudAlpha = ((currentFraction - 0.17f) / 0.09f).coerceIn(0f, 1f)
+        if (currentFraction >= 0.175f) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 14.dp, bottom = sheetOverlap + 12.dp)
+                    .fillMaxWidth()
+                    .height(mapHeight)
+                    .graphicsLayer { alpha = bottomHudAlpha }
             ) {
-                Text(
-                    text = s.attribution,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.sp
-                    ),
-                    color = TransitColors.Muted,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                val useHorizontalControls = mapHeight < 268.dp
+                if (useHorizontalControls) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MapControlButtons(
+                            isSatellite = isSatellite,
+                            is3d = is3d,
+                            compact = true,
+                            s = s,
+                            onToggleSatellite = onToggleSatellite,
+                            onToggle3d = onToggle3d,
+                            onMyLocation = onMyLocation
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        MapControlButtons(
+                            isSatellite = isSatellite,
+                            is3d = is3d,
+                            compact = false,
+                            s = s,
+                            onToggleSatellite = onToggleSatellite,
+                            onToggle3d = onToggle3d,
+                            onMyLocation = onMyLocation
+                        )
+                    }
+                }
+
+                // Harmonized map attribution pill (adapts cleanly for Satellite vs Standard)
+                val attrBg by animateColorAsState(
+                    targetValue = if (isSatellite) TransitColors.Obsidian.copy(alpha = 0.74f)
+                    else Color.White.copy(alpha = 0.88f),
+                    animationSpec = tween(180),
+                    label = "attrBg"
                 )
+                val attrInk by animateColorAsState(
+                    targetValue = if (isSatellite) Color.White.copy(alpha = 0.90f)
+                    else TransitColors.Muted,
+                    animationSpec = tween(180),
+                    label = "attrInk"
+                )
+                Surface(
+                    color = attrBg,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 14.dp, bottom = 12.dp)
+                        .widthIn(max = if (useHorizontalControls) 148.dp else 220.dp)
+                ) {
+                    Text(
+                        text = if (isSatellite) s.mapAttributionSat else s.attribution,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.sp
+                        ),
+                        color = attrInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
 
-        // 2. Pure White Floating Sheet (28dp radius, soft shadow, NO grey outline border)
+        // 4. Real 120fps Finger-Draggable Porcelain Floating Sheet (28dp radius, tactile handle)
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = mapHeight),
+                .padding(top = mapHeight)
+                .nestedScroll(sheetNestedScroll),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = Color.White,
-            shadowElevation = 16.dp
+            color = TransitColors.Card,
+            shadowElevation = 18.dp
         ) {
             Column(Modifier.fillMaxSize()) {
-                // Minimal drag handle
-                val handleDesc = if (isMapLargerThanDefault) s.collapseMap else s.expandMap
+                // Generous 40dp finger-draggable grip handle with tactile width & Teal glow feedback
+                val handleDesc = if (isSheetExpanded) s.expandMap else s.collapseMap
+                val handleWidth by animateDpAsState(
+                    targetValue = if (isSheetDragging) 52.dp else 38.dp,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "handleWidth"
+                )
+                val handleColor by animateColorAsState(
+                    targetValue = if (isSheetDragging) TransitColors.Teal else HandleIdleColor,
+                    animationSpec = tween(150),
+                    label = "handleColor"
+                )
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(24.dp)
-                        .clickable(role = Role.Button, onClickLabel = handleDesc, onClick = onToggleExpand)
+                        .height(40.dp)
+                        .then(directDragModifier)
+                        .clickable(role = Role.Button, onClickLabel = handleDesc, onClick = onTapHandle)
                         .semantics { contentDescription = handleDesc },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(36.dp)
-                            .height(4.dp)
+                            .width(handleWidth)
+                            .height(4.5.dp)
                             .clip(CircleShape)
-                            .background(HandleColor)
+                            .background(handleColor)
                     )
                 }
 
@@ -485,9 +761,9 @@ fun HomeScreen(vm: TransitViewModel) {
                                 fadeOut(tween(150, easing = FastOutSlowInEasing))
                         } else {
                             val forward = to.ordinal >= from.ordinal
-                            val enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                                slideInVertically(tween(200, easing = FastOutSlowInEasing)) { h ->
-                                    if (forward) h / 18 else -h / 18
+                            val enter = fadeIn(tween(210, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(210, easing = FastOutSlowInEasing)) { h ->
+                                    if (forward) h / 20 else -h / 20
                                 }
                             val exit = fadeOut(tween(150, easing = FastOutSlowInEasing))
                             enter togetherWith exit
@@ -534,7 +810,7 @@ fun HomeScreen(vm: TransitViewModel) {
                                     onOpenOla = { ExternalRideLauncher.openOla(context, originPlace, destPlace) },
                                     onOpenUber = { ExternalRideLauncher.openUber(context, originPlace, destPlace) },
                                     onOpenRapido = { ExternalRideLauncher.openRapido(context, originPlace, destPlace) },
-                                    onOpenMaps = { ExternalRideLauncher.openGoogleMaps(context, originPlace, destPlace) },
+                                    onOpenMaps = null,
                                     onOpenFlights = { ExternalRideLauncher.openFlightsFromIxu(context, null) },
                                     onBack = vm::endTrip
                                 )
@@ -574,7 +850,8 @@ fun HomeScreen(vm: TransitViewModel) {
                             mr = mr,
                             journeys = journeys,
                             selected = selected,
-                            context = context
+                            context = context,
+                            headerDragModifier = directDragModifier
                         )
 
                         HomeFlowStep.SEARCH -> SearchStepSheet(
@@ -582,7 +859,8 @@ fun HomeScreen(vm: TransitViewModel) {
                             st = st,
                             s = s,
                             mr = mr,
-                            context = context
+                            context = context,
+                            headerDragModifier = directDragModifier
                         )
                     }
                 }
@@ -604,7 +882,6 @@ fun HomeScreen(vm: TransitViewModel) {
 @Composable
 private fun MinimalMapHudBar(
     userName: String,
-    isLoggedIn: Boolean,
     s: Strings,
     lang: AppLanguage,
     hasKey: Boolean,
@@ -613,56 +890,45 @@ private fun MinimalMapHudBar(
     onKey: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val initial = remember(userName, isLoggedIn) {
-        if (isLoggedIn) userName.trim().firstOrNull()?.uppercaseChar()?.toString() else null
-    }
-
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: Sleek circular 44dp white Profile button
+        // Left: Dope illustrated CommuterAvatar inside a crisp shadow-elevated 48dp touch halo
         Surface(
             onClick = onProfileClick,
             shape = CircleShape,
-            color = Color.White,
-            shadowElevation = 6.dp,
+            color = TransitColors.Card,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.95f)),
             modifier = Modifier
-                .size(44.dp)
+                .size(48.dp)
                 .semantics { contentDescription = s.profileTitle }
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (initial != null) {
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = TransitColors.Obsidian
-                    )
-                } else {
-                    Icon(
-                        imageVector = TransitIcons.Person,
-                        contentDescription = null,
-                        tint = TransitColors.Obsidian,
-                        modifier = Modifier.size(21.dp)
-                    )
-                }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                CommuterAvatar(
+                    name = userName,
+                    size = 44.dp,
+                    showOnlineDot = true
+                )
             }
         }
 
         Spacer(Modifier.weight(1f))
 
-        // Right: Single compact floating white pill (EN | मराठी + Key dot)
+        // Right: Compact floating porcelain pill (EN | मराठी + Key status)
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = Color.White,
-            shadowElevation = 6.dp,
-            modifier = Modifier.height(42.dp)
+            color = TransitColors.Card,
+            shadowElevation = 8.dp,
+            border = BorderStroke(1.dp, TransitColors.Border.copy(alpha = 0.65f)),
+            modifier = Modifier.height(44.dp)
         ) {
             Row(
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -680,7 +946,7 @@ private fun MinimalMapHudBar(
                         .padding(horizontal = 4.dp)
                         .width(1.dp)
                         .height(18.dp)
-                        .background(DividerSubtle)
+                        .background(TransitColors.Border)
                 )
 
                 Box(
@@ -696,7 +962,7 @@ private fun MinimalMapHudBar(
                     Icon(
                         imageVector = TransitIcons.Key,
                         contentDescription = null,
-                        tint = TransitColors.Obsidian,
+                        tint = TransitColors.IconTint,
                         modifier = Modifier.size(16.dp)
                     )
                     Box(
@@ -721,6 +987,11 @@ private fun HudLangSegment(text: String, active: Boolean, onClick: () -> Unit) {
         animationSpec = tween(160),
         label = "hudLangBg"
     )
+    val ink by animateColorAsState(
+        targetValue = if (active) Color.White else TransitColors.Muted,
+        animationSpec = tween(160),
+        label = "hudLangInk"
+    )
     Box(
         modifier = Modifier
             .fillMaxHeight()
@@ -740,7 +1011,7 @@ private fun HudLangSegment(text: String, active: Boolean, onClick: () -> Unit) {
                 fontSize = 11.sp,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (active) Color.White else TransitColors.Muted,
+            color = ink,
             maxLines = 1
         )
     }
@@ -748,27 +1019,95 @@ private fun HudLangSegment(text: String, active: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun MapControlButtons(
-    is3dEnabled: Boolean,
-    isMapExpanded: Boolean,
+    isSatellite: Boolean,
+    is3d: Boolean,
+    compact: Boolean,
     s: Strings,
+    onToggleSatellite: () -> Unit,
     onToggle3d: () -> Unit,
-    onMyLocation: () -> Unit,
-    onToggleExpand: () -> Unit
+    onMyLocation: () -> Unit
 ) {
+    // 1-tap Satellite View Hero Pill
+    val satBg by animateColorAsState(
+        targetValue = if (isSatellite) TransitColors.Obsidian else TransitColors.Card,
+        animationSpec = tween(180),
+        label = "satBtnBg"
+    )
+    val satIconTint by animateColorAsState(
+        targetValue = if (isSatellite) TransitColors.OlaLime else TransitColors.IconTint,
+        animationSpec = tween(180),
+        label = "satIconTint"
+    )
+    val satLabelColor by animateColorAsState(
+        targetValue = if (isSatellite) Color.White else TransitColors.Obsidian,
+        animationSpec = tween(180),
+        label = "satLabelColor"
+    )
+    val satBorder by animateColorAsState(
+        targetValue = if (isSatellite) TransitColors.Obsidian else TransitColors.Border.copy(alpha = 0.7f),
+        animationSpec = tween(180),
+        label = "satBorder"
+    )
+
+    Surface(
+        onClick = onToggleSatellite,
+        shape = RoundedCornerShape(14.dp),
+        color = satBg,
+        border = BorderStroke(1.dp, satBorder),
+        shadowElevation = 6.dp,
+        modifier = Modifier
+            .height(42.dp)
+            .semantics {
+                contentDescription = "${s.switchMapStyle}: ${s.mapSatellite}"
+                selected = isSatellite
+            }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = if (compact) 10.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = TransitIcons.Satellite,
+                contentDescription = null,
+                tint = satIconTint,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = if (compact && s.lang == AppLanguage.EN) "Sat" else s.mapSatellite,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.1).sp
+                ),
+                color = satLabelColor,
+                maxLines = 1
+            )
+        }
+    }
+
+    // Subtle 3D toggle right below Satellite
+    val text3dColor by animateColorAsState(
+        targetValue = if (is3d) TransitColors.OlaLime else TransitColors.Obsidian,
+        animationSpec = tween(180),
+        label = "btn3dText"
+    )
     MapFloatingButton(
         onClick = onToggle3d,
         desc = s.toggle3dDesc,
-        selected = is3dEnabled
+        selected = is3d
     ) {
         Text(
-            text = if (is3dEnabled) s.map2d else s.map3d,
+            text = s.map3d,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             ),
-            color = if (is3dEnabled) Color.White else TransitColors.Obsidian
+            color = text3dColor
         )
     }
+
+    // Recenter / My Location
     MapFloatingButton(
         onClick = onMyLocation,
         desc = "${s.myLocationLabel} · ${s.recenter}"
@@ -778,17 +1117,6 @@ private fun MapControlButtons(
             contentDescription = null,
             tint = TransitColors.Teal,
             modifier = Modifier.size(19.dp)
-        )
-    }
-    MapFloatingButton(
-        onClick = onToggleExpand,
-        desc = if (isMapExpanded) s.collapseMap else s.expandMap
-    ) {
-        Icon(
-            imageVector = if (isMapExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = null,
-            tint = TransitColors.Obsidian,
-            modifier = Modifier.size(21.dp)
         )
     }
 }
@@ -801,15 +1129,21 @@ private fun MapFloatingButton(
     content: @Composable () -> Unit
 ) {
     val bg by animateColorAsState(
-        targetValue = if (selected) TransitColors.Obsidian else Color.White,
-        animationSpec = tween(160),
+        targetValue = if (selected) TransitColors.Obsidian else TransitColors.Card,
+        animationSpec = tween(180),
         label = "mapFabBg"
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) TransitColors.Obsidian else TransitColors.Border.copy(alpha = 0.7f),
+        animationSpec = tween(180),
+        label = "mapFabBorder"
     )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
         color = bg,
-        shadowElevation = 5.dp,
+        border = BorderStroke(1.dp, border),
+        shadowElevation = 6.dp,
         modifier = Modifier
             .size(42.dp)
             .semantics {
@@ -822,7 +1156,7 @@ private fun MapFloatingButton(
 }
 
 // =========================================================================
-// STEP 1: SEARCH (Flagship Mobility Home — Zero Emojis, Zero Box Clutter)
+// STEP 1: SEARCH (Flagship Mobility Home — Cohesive Luxury Palette & Logos)
 // =========================================================================
 
 @Composable
@@ -831,7 +1165,8 @@ private fun SearchStepSheet(
     st: TransitUiState,
     s: Strings,
     mr: Boolean,
-    context: Context
+    context: Context,
+    headerDragModifier: Modifier
 ) {
     val speechState by vm.speech.state.collectAsState()
     val isListening = speechState.isListening
@@ -848,6 +1183,9 @@ private fun SearchStepSheet(
         if (granted) vm.startVoice()
     }
 
+    var timetable by remember { mutableStateOf(false) }
+    if (timetable) BusTimetable { timetable = false }
+    val requestPickup = rememberLocationPickup(vm)
     val searchPlaceMatches = remember(st.queryText, st.dataset) {
         val q = st.queryText.trim().lowercase()
         if (q.length < 2) emptyList()
@@ -874,12 +1212,15 @@ private fun SearchStepSheet(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 0.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. Minimal pickup line (NO box around it) + expandable inline origin editor
+        // 1. Minimal pickup line (also draggable vertically to slide the sheet!)
         item(key = "pickup_line", contentType = "pickup_line") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = headerDragModifier,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -895,7 +1236,7 @@ private fun SearchStepSheet(
                             .background(TransitColors.Origin)
                     )
                     Text(
-                        text = "${if (mr) "इथून" else "From"} · ${st.originText.ifBlank { s.myLocationLabel }}",
+                        text = "${if (mr) "इथून" else "From"} · ${st.originText.ifBlank { if (mr) "ठिकाण निवडा" else "Choose pickup" }}",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -927,7 +1268,8 @@ private fun SearchStepSheet(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = SoftSurface,
+                        color = TransitColors.Canvas,
+                        border = BorderStroke(1.dp, TransitColors.Border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -958,11 +1300,12 @@ private fun SearchStepSheet(
                             ) {
                                 Surface(
                                     onClick = {
-                                        vm.setMyLocationAsOrigin()
+                                        requestPickup()
                                         editingOrigin = false
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
+                                    color = TransitColors.Card,
+                                    border = BorderStroke(1.dp, TransitColors.Border),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(42.dp)
@@ -993,7 +1336,8 @@ private fun SearchStepSheet(
                                         editingOrigin = false
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = Color.White,
+                                    color = TransitColors.Card,
+                                    border = BorderStroke(1.dp, TransitColors.Border),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(42.dp)
@@ -1006,7 +1350,7 @@ private fun SearchStepSheet(
                                         Icon(
                                             Icons.Default.Place,
                                             contentDescription = null,
-                                            tint = TransitColors.Obsidian,
+                                            tint = TransitColors.IconTint,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(Modifier.width(6.dp))
@@ -1025,12 +1369,13 @@ private fun SearchStepSheet(
             }
         }
 
-        // 2. Single Unified Hero Search Pill (56dp, 18dp radius, #F1F5F9 fill, embedded 44dp Teal Mic)
+        // 2. Single Unified Hero Search Pill (56dp, 18dp radius, SurfaceSubtle fill, embedded 44dp Teal Mic)
         item(key = "hero_search_pill", contentType = "hero_search_pill") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = PillTrackBg,
+                    color = TransitColors.SurfaceSubtle,
+                    border = BorderStroke(1.dp, TransitColors.Border.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
@@ -1052,7 +1397,7 @@ private fun SearchStepSheet(
                                         fontWeight = FontWeight.SemiBold,
                                         letterSpacing = (-0.25).sp
                                     ),
-                                    color = TransitColors.Obsidian.copy(alpha = 0.72f),
+                                    color = TransitColors.Obsidian.copy(alpha = 0.70f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1068,7 +1413,7 @@ private fun SearchStepSheet(
                                 Icon(
                                     imageVector = Icons.Default.Search,
                                     contentDescription = null,
-                                    tint = TransitColors.Obsidian,
+                                    tint = TransitColors.IconTint,
                                     modifier = Modifier.size(22.dp)
                                 )
                             },
@@ -1138,7 +1483,6 @@ private fun SearchStepSheet(
 
                         Spacer(Modifier.width(4.dp))
 
-                        // Embedded 44dp circular Teal Voice Mic Button
                         EmbeddedVoiceMicButton(
                             isListening = isListening,
                             desc = s.mic,
@@ -1169,6 +1513,7 @@ private fun SearchStepSheet(
                 if (searchPlaceMatches.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth()) {
                         searchPlaceMatches.forEachIndexed { idx, place ->
+                            val isAirport = place.id == "place_airport"
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1184,18 +1529,15 @@ private fun SearchStepSheet(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(
-                                            if (place.id == "place_airport") TransitColors.OlaLimeSoft
-                                            else PillTrackBg
-                                        ),
+                                        .background(if (isAirport) TransitColors.TealTint else TransitColors.IconBg),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = if (place.id == "place_airport") TransitIcons.Flight else Icons.Default.Place,
+                                        imageVector = if (isAirport) TransitIcons.Flight else Icons.Default.Place,
                                         contentDescription = null,
-                                        tint = TransitColors.Teal,
+                                        tint = if (isAirport) TransitColors.Teal else TransitColors.IconTint,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -1227,7 +1569,7 @@ private fun SearchStepSheet(
                                 )
                             }
                             if (idx < searchPlaceMatches.lastIndex) {
-                                HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+                                HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
                             }
                         }
                     }
@@ -1259,39 +1601,30 @@ private fun SearchStepSheet(
             }
         }
 
-        // 3. Modern 4-Tile "Ways to Move" Service Strip (Zero Emojis)
+        // 3. Cohesive Luxury 4-Tile Service Strip (Bus, Ola Auto, Walk, Flight IXU) + Provider Logos
         item(key = "ways_to_move", contentType = "ways_to_move") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ServiceModeTile(
-                    label = s.bus,
+                    label = if (mr) "वेळापत्रक" else "Bus times",
                     icon = TransitIcons.Bus,
-                    circleBg = TransitColors.TealTint,
-                    iconTint = TransitColors.Teal,
-                    onClick = {
-                        focusManager.clearFocus()
-                        vm.updateRequest {
-                            it.copy(
-                                allowedModes = it.allowedModes + TransitMode.BUS,
-                                objective = RouteObjective.CHEAPEST
-                            )
-                        }
-                        vm.showOptions()
-                    },
+                    provider = TransitProvider.SMART_CITY_BUS,
+                    featured = true,
+                    onClick = { timetable = true },
                     modifier = Modifier.weight(1f)
                 )
                 ServiceModeTile(
-                    label = if (mr) "ऑटो / कॅब" else "Auto / Cab",
+                    label = if (mr) "ओला ऑटो" else "Ola Auto",
                     icon = TransitIcons.Auto,
-                    circleBg = TransitColors.AutoTint,
-                    iconTint = TransitColors.Auto,
+                    provider = TransitProvider.OLA_AUTO,
+                    featured = false,
                     onClick = {
                         focusManager.clearFocus()
                         vm.updateRequest {
                             it.copy(
-                                allowedModes = it.allowedModes + TransitMode.AUTO_RICKSHAW,
+                                allowedModes = setOf(TransitMode.AUTO_RICKSHAW),
                                 objective = RouteObjective.FASTEST
                             )
                         }
@@ -1302,13 +1635,13 @@ private fun SearchStepSheet(
                 ServiceModeTile(
                     label = s.walk,
                     icon = TransitIcons.Walk,
-                    circleBg = TransitColors.WalkTint,
-                    iconTint = TransitColors.Walk,
+                    provider = TransitProvider.WALK,
+                    featured = false,
                     onClick = {
                         focusManager.clearFocus()
                         vm.updateRequest {
                             it.copy(
-                                allowedModes = it.allowedModes + TransitMode.WALK,
+                                allowedModes = setOf(TransitMode.WALK),
                                 objective = RouteObjective.LEAST_WALKING
                             )
                         }
@@ -1319,8 +1652,8 @@ private fun SearchStepSheet(
                 ServiceModeTile(
                     label = if (mr) "विमान IXU" else "Flight IXU",
                     icon = TransitIcons.Flight,
-                    circleBg = TransitColors.OlaLimeSoft,
-                    iconTint = TransitColors.TealDark,
+                    provider = TransitProvider.FLIGHT_IXU,
+                    featured = false,
                     onClick = {
                         focusManager.clearFocus()
                         vm.openDestinationFromQuickPick("Airport", highlightFlights = true)
@@ -1330,7 +1663,39 @@ private fun SearchStepSheet(
             }
         }
 
-        // 4. Clean Single-Column Popular Destinations List (Zero Emojis, Hairline Dividers)
+        // 3b. Recent trips (offline route history) — 1-tap replay of the last 2 corridors
+        val recentTrips = st.routeHistory.take(2)
+        if (recentTrips.isNotEmpty()) {
+            item(key = "recent_header", contentType = "section_header") {
+                Text(
+                    text = if (mr) "अलीकडील प्रवास" else "Recent trips",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.1.sp
+                    ),
+                    color = TransitColors.Muted,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            items(
+                items = recentTrips,
+                key = { "recent_${it.originId}_${it.destinationId}" },
+                contentType = { "recent_row" }
+            ) { entry ->
+                RecentTripRow(
+                    entry = entry,
+                    s = s,
+                    mr = mr,
+                    onClick = {
+                        focusManager.clearFocus()
+                        vm.replayHistory(entry)
+                    }
+                )
+            }
+        }
+
+        // 4. Clean Single-Column Popular Destinations List (Cohesive Monochrome-Slate + Subtle Teal Featured)
         item(key = "popular_header", contentType = "section_header") {
             Text(
                 text = s.quickDestinations,
@@ -1365,7 +1730,7 @@ private fun SearchStepSheet(
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 52.dp),
                         thickness = 0.75.dp,
-                        color = DividerSubtle
+                        color = TransitColors.SurfaceSubtle
                     )
                 }
             }
@@ -1438,48 +1803,157 @@ private fun EmbeddedVoiceMicButton(
 private fun ServiceModeTile(
     label: String,
     icon: ImageVector,
-    circleBg: Color,
-    iconTint: Color,
+    provider: TransitProvider,
+    featured: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val circleBg = if (featured) TransitColors.TealTint else TransitColors.IconBg
+    val iconTint = if (featured) TransitColors.Teal else TransitColors.IconTint
+    val tileBorder = if (featured) TransitColors.Teal.copy(alpha = 0.22f) else TransitColors.Border.copy(alpha = 0.65f)
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = SoftSurface,
+        color = TransitColors.Canvas,
+        border = BorderStroke(1.dp, tileBorder),
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 12.dp),
+                .padding(horizontal = 6.dp, vertical = 11.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // Transport icon circle + crisp corner provider mark
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(circleBg),
+                modifier = Modifier.size(44.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(21.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(circleBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(TransitColors.Canvas)
+                        .padding(1.5.dp)
+                ) {
+                    ProviderLogoBadge(
+                        provider = provider,
+                        size = 17.dp
+                    )
+                }
             }
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.1).sp
                 ),
                 color = TransitColors.Obsidian,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentTripRow(
+    entry: RouteHistoryEntry,
+    s: Strings,
+    mr: Boolean,
+    onClick: () -> Unit
+) {
+    val origin = if (mr) entry.originNameMr.ifBlank { entry.originNameEn } else entry.originNameEn
+    val dest = if (mr) entry.destNameMr.ifBlank { entry.destNameEn } else entry.destNameEn
+    val title = "$origin → $dest"
+    val subtitle = listOfNotNull(
+        entry.fareSummary.takeIf { it.isNotBlank() },
+        entry.durationMinutes.takeIf { it > 0 }?.let { s.minutes(it) }
+    ).joinToString(" · ")
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = TransitColors.Canvas,
+        border = BorderStroke(1.dp, TransitColors.Border),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (subtitle.isBlank()) title else "$title. $subtitle"
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(TransitColors.TealTint),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = TransitIcons.Clock,
+                    contentDescription = null,
+                    tint = TransitColors.Teal,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.15).sp
+                    ),
+                    color = TransitColors.Obsidian,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = TransitColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Icon(
+                imageVector = TransitIcons.ArrowForward,
+                contentDescription = null,
+                tint = HandleIdleColor,
+                modifier = Modifier.size(16.dp)
             )
         }
     }
@@ -1493,6 +1967,8 @@ private fun PopularDestinationRow(
 ) {
     val title = if (mr) dest.titleMr else dest.titleEn
     val subtitle = if (mr) dest.subtitleMr else dest.subtitleEn
+    val circleBg = if (dest.featured) TransitColors.TealTint else TransitColors.IconBg
+    val iconTint = if (dest.featured) TransitColors.Teal else TransitColors.IconTint
 
     Row(
         modifier = Modifier
@@ -1507,13 +1983,13 @@ private fun PopularDestinationRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(dest.circleBg),
+                .background(circleBg),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = dest.icon,
                 contentDescription = null,
-                tint = dest.iconTint,
+                tint = iconTint,
                 modifier = Modifier.size(19.dp)
             )
         }
@@ -1546,7 +2022,7 @@ private fun PopularDestinationRow(
         Icon(
             imageVector = TransitIcons.ArrowForward,
             contentDescription = null,
-            tint = HandleColor,
+            tint = HandleIdleColor,
             modifier = Modifier.size(16.dp)
         )
     }
@@ -1561,7 +2037,8 @@ private fun VoiceListeningBanner(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = TransitColors.AlertBg,
+        color = ListeningBannerTint,
+        border = BorderStroke(1.dp, TransitColors.Dest.copy(alpha = 0.22f)),
         modifier = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = s.listening }
@@ -1612,7 +2089,7 @@ private fun VoiceListeningBanner(
 }
 
 // =========================================================================
-// STEP 2: OPTIONS (Crisp Modern Ride Picker + Segmented Control + Sticky CTA)
+// STEP 2: OPTIONS (Ultra-Clean Ride Picker + Provider Logos + Sticky CTA)
 // =========================================================================
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1624,7 +2101,8 @@ private fun OptionsStepSheet(
     mr: Boolean,
     journeys: List<Journey>,
     selected: Journey?,
-    context: Context
+    context: Context,
+    headerDragModifier: Modifier
 ) {
     val req = st.request
     val lang = req.language
@@ -1633,10 +2111,38 @@ private fun OptionsStepSheet(
     var showMoreFilters by remember { mutableStateOf(false) }
     var showTimeDialog by remember { mutableStateOf(false) }
     var flightExpanded by remember { mutableStateOf(false) }
+    // Hoisted so the USP block keeps its state when LazyColumn recycles the item
+    var showAllApps by remember { mutableStateOf(false) }
+    var showVehiclePicker by remember { mutableStateOf(false) }
 
     val originPlace = remember(req.originPlaceId, st.dataset) { vm.currentOriginPlace() }
     val destPlace = remember(req.destinationPlaceId, st.dataset) { vm.currentDestinationPlace() }
     val todayIso = remember { CrowdContext.todayIso() }
+
+    val onRideOptionClick: (RideComparisonOption) -> Unit = { option ->
+        when (option.kind) {
+            RideOptionKind.SMART_CITY_BUS -> vm.selectBestBusJourneyAndStart()
+            RideOptionKind.OWN_VEHICLE -> vm.selectOwnVehicleAndStart()
+            RideOptionKind.RAPIDO_BIKE,
+            RideOptionKind.RAPIDO_AUTO -> ExternalRideLauncher.openRapido(context, originPlace, destPlace)
+            RideOptionKind.OLA_AUTO,
+            RideOptionKind.CAB -> ExternalRideLauncher.openOla(context, originPlace, destPlace)
+            RideOptionKind.UBER_AUTO -> ExternalRideLauncher.openUber(context, originPlace, destPlace)
+        }
+    }
+    val onPickVehicle: (VehiclePreset) -> Unit = { preset ->
+        val current = st.userVehicle
+        if (preset != current.preset) {
+            vm.setUserVehicle(
+                current.copy(
+                    preset = preset,
+                    customName = "",
+                    kmPerLitre = preset.defaultKmPerLitre
+                )
+            )
+        }
+        showVehiclePicker = false
+    }
 
     val isAirportDestination = remember(st.showFlightCard, req.destinationPlaceId, destPlace?.id, st.destinationText) {
         st.showFlightCard ||
@@ -1665,16 +2171,17 @@ private fun OptionsStepSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 18.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 0.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Compact Route Summary Row (Back + Origin -> Dest + Swap)
+            // 1. Compact Route Summary Row (Back + Origin -> Dest + Swap; top bar drags sheet smoothly!)
             item(key = "route_header", contentType = "route_header") {
                 CompactRouteSummary(
                     st = st,
                     s = s,
                     lang = lang,
                     editing = editingRoute,
+                    headerDragModifier = headerDragModifier,
                     onBack = vm::backToSearch,
                     onTapOrigin = {
                         hubForOrigin = true
@@ -1719,12 +2226,16 @@ private fun OptionsStepSheet(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // Compact circular Sliders button for More filters
                     Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                         val moreBg by animateColorAsState(
-                            targetValue = if (showMoreFilters) TransitColors.Obsidian else PillTrackBg,
+                            targetValue = if (showMoreFilters) TransitColors.Obsidian else TransitColors.SurfaceSubtle,
                             animationSpec = tween(160),
                             label = "moreBtnBg"
+                        )
+                        val moreTint by animateColorAsState(
+                            targetValue = if (showMoreFilters) Color.White else TransitColors.IconTint,
+                            animationSpec = tween(160),
+                            label = "moreBtnTint"
                         )
                         Surface(
                             onClick = { showMoreFilters = !showMoreFilters },
@@ -1741,7 +2252,7 @@ private fun OptionsStepSheet(
                                 Icon(
                                     imageVector = TransitIcons.Sliders,
                                     contentDescription = null,
-                                    tint = if (showMoreFilters) Color.White else TransitColors.Obsidian,
+                                    tint = moreTint,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -1771,7 +2282,7 @@ private fun OptionsStepSheet(
                 }
             }
 
-            // 3. Expandable Full Preferences Drawer (Time, Date/Travellers, Modes, Step-free, Events, Student, Budget, Walk)
+            // 3. Expandable Full Preferences Drawer
             item(key = "more_filters_drawer", contentType = "more_filters_drawer") {
                 AnimatedVisibility(
                     visible = showMoreFilters,
@@ -1784,7 +2295,8 @@ private fun OptionsStepSheet(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = SoftSurface,
+                        color = TransitColors.Canvas,
+                        border = BorderStroke(1.dp, TransitColors.Border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1799,7 +2311,8 @@ private fun OptionsStepSheet(
                             Surface(
                                 onClick = { showTimeDialog = true },
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color.White,
+                                color = TransitColors.Card,
+                                border = BorderStroke(1.dp, TransitColors.Border),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 46.dp)
@@ -1844,7 +2357,10 @@ private fun OptionsStepSheet(
                                 FilterChipPill(s.walk, TransitMode.WALK in req.allowedModes) {
                                     vm.toggleMode(TransitMode.WALK)
                                 }
-                                FilterChipPill(s.autoEst, TransitMode.AUTO_RICKSHAW in req.allowedModes) {
+                                FilterChipPill(
+                                    label = if (mr) "ओला ऑटो / ऑटो" else "Ola Auto / Auto",
+                                    selected = TransitMode.AUTO_RICKSHAW in req.allowedModes
+                                ) {
                                     vm.toggleMode(TransitMode.AUTO_RICKSHAW)
                                 }
                             }
@@ -1907,7 +2423,69 @@ private fun OptionsStepSheet(
                 }
             }
 
-            // 4. Optional Banners + AI Insight
+            item(key = "departure_clock") {
+                var open by remember { mutableStateOf(false) }
+                if (open) BusTimetable { open = false }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { showTimeDialog = true }) {
+                        Text((if (req.timeMode == TimeMode.ARRIVE_BY) "Arrive by " else "Depart ") +
+                            formatMinutesOfDay(req.timeMinutesOfDay))
+                    }
+                    TextButton(onClick = vm::departNow) { Text(if (mr) "आता" else "Now") }
+                    TextButton(onClick = { open = true }) { Text(if (mr) "वेळापत्रक" else "Bus times") }
+                }
+            }
+            if (req.originPlaceId == null) {
+                item(key = "pickup_needed") {
+                    val locate = rememberLocationPickup(vm)
+                    androidx.compose.material3.TextButton(onClick = locate) { Text(if (mr) "माझे ठिकाण वापरा" else "Use current location") }
+                }
+            }
+            if (st.crowdHotspots.isNotEmpty()) {
+                item(key = "event_notice") {
+                    val event = st.crowdHotspots.first().evidence
+                    val name = if (mr) event.titleMr.ifBlank { event.title } else event.title
+                    Text("${req.travelDate} · $name · " + (if (mr) "गर्दीची शक्यता" else "Possible crowds"),
+                        color = TransitColors.TealDark, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            // 4. USP — Multi-app & fuel price comparison, cheapest first, ABOVE THE FOLD
+            if (st.rideComparisons.isNotEmpty()) {
+                item(key = "all_apps_price_comparison", contentType = "all_apps_price_comparison") {
+                    val busTrip = st.planResult?.journeys?.filter { j ->
+                        !j.usesAutoEstimate && j.legs.any { it is JourneyLeg.BusLeg }
+                    }?.minByOrNull { it.fareMinInr }
+                    val bus = busTrip?.legs?.filterIsInstance<JourneyLeg.BusLeg>()?.firstOrNull()
+                    if (bus != null && st.rideComparisons.any { it.kind == RideOptionKind.SMART_CITY_BUS }) {
+                        val walk = busTrip.legs.takeWhile { it !is JourneyLeg.BusLeg }.sumOf { it.distanceMeters }
+                        val stop = if (mr) bus.boardStopNameMr.ifBlank { bus.boardStopNameEn } else bus.boardStopNameEn
+                        val access = if (walk == 0) "" else if (mr) "$walk मी चालत · " else "Walk $walk m · "
+                        val times = "${formatMinutesOfDay(bus.departMinutes)} → ${formatMinutesOfDay(bus.arriveMinutes)}"
+                        val drop = if (mr) bus.alightStopNameMr.ifBlank { bus.alightStopNameEn } else bus.alightStopNameEn
+                        Text("${access}${s.bus} ${bus.routeNumber} · $stop → $drop\n" +
+                            (if (mr) "अंदाजे " else "Estimated stops & times · ") + times,
+                            style = MaterialTheme.typography.bodyMedium, color = TransitColors.TealDark,
+                            modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                    AllAppsPriceComparisonSection(
+                        options = st.rideComparisons,
+                        vehicle = st.userVehicle,
+                        s = s,
+                        mr = mr,
+                        showAll = showAllApps,
+                        onToggleShowAll = { showAllApps = !showAllApps },
+                        vehiclePickerOpen = showVehiclePicker,
+                        onToggleVehiclePicker = { showVehiclePicker = !showVehiclePicker },
+                        onPickVehicle = onPickVehicle,
+                        onOptionClick = onRideOptionClick,
+                        onOpenOla = { ExternalRideLauncher.openOla(context, originPlace, destPlace) },
+                        onOpenUber = { ExternalRideLauncher.openUber(context, originPlace, destPlace) }
+                    )
+                }
+            }
+
+            // 5. Optional Banners + AI Insight
             st.fallbackText?.let { msg ->
                 item(key = "options_fallback", contentType = "amber_banner") {
                     CalmAmberBanner(msg)
@@ -1930,6 +2508,7 @@ private fun OptionsStepSheet(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = SelectedRowTint,
+                        border = BorderStroke(1.dp, TransitColors.Teal.copy(alpha = 0.18f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -1964,7 +2543,24 @@ private fun OptionsStepSheet(
                 }
             }
 
-            // 5. Clean Modern Ride Option Rows
+            // 6. Detailed transit routes (tap updates map polyline + sticky Start Trip CTA)
+            if (journeys.isNotEmpty()) {
+                item(key = "transit_routes_header", contentType = "section_header") {
+                    Text(
+                        text = if (mr) "तपशीलवार बस मार्ग · नकाशावर पाहण्यासाठी टॅप करा"
+                        else "Detailed transit routes · tap to preview on map",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.1.sp
+                        ),
+                        color = TransitColors.Muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
             if (st.planning && journeys.isEmpty()) {
                 item(key = "planning_spinner", contentType = "planning_spinner") {
                     Row(
@@ -2037,59 +2633,7 @@ private fun OptionsStepSheet(
                 }
             }
 
-            // 6. Sleek External Ride Pills Row ("Or book directly" + Ola · Rapido · Uber)
-            item(key = "external_ride_pills", contentType = "external_ride_pills") {
-                Column(
-                    modifier = Modifier.padding(top = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (mr) "किंवा थेट बुक करा" else "Or book directly",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = TransitColors.Muted
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        ExternalRidePill(
-                            label = "Ola",
-                            desc = s.bookOnOla,
-                            icon = TransitIcons.Car,
-                            containerColor = TransitColors.Obsidian,
-                            iconTint = OlaChipAccent,
-                            textColor = Color.White,
-                            onClick = { ExternalRideLauncher.openOla(context, originPlace, destPlace) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        ExternalRidePill(
-                            label = "Rapido",
-                            desc = s.bookOnRapido,
-                            icon = TransitIcons.Bike,
-                            containerColor = RapidoChipYellow,
-                            iconTint = TransitColors.Obsidian,
-                            textColor = TransitColors.Obsidian,
-                            onClick = { ExternalRideLauncher.openRapido(context, originPlace, destPlace) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        ExternalRidePill(
-                            label = "Uber",
-                            desc = s.bookOnUber,
-                            icon = TransitIcons.Car,
-                            containerColor = TransitColors.Obsidian,
-                            iconTint = Color.White,
-                            textColor = Color.White,
-                            onClick = { ExternalRideLauncher.openUber(context, originPlace, destPlace) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-
-            // 7. Flights from IXU (prominent when Airport/Flight active, sleek 1-tap pill otherwise)
+            // 7. Flights from IXU with ProviderLogoBadge (prominent when Airport/Flight active)
             item(
                 key = "flights_ixu",
                 contentType = if (isAirportDestination || flightExpanded) "flight_card" else "flight_pill"
@@ -2098,7 +2642,7 @@ private fun OptionsStepSheet(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = SelectedRowTint,
-                        border = BorderStroke(1.dp, TransitColors.TealContainer),
+                        border = BorderStroke(1.dp, TransitColors.Teal.copy(alpha = 0.28f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -2108,20 +2652,10 @@ private fun OptionsStepSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(TransitColors.Teal),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = TransitIcons.Flight,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            ProviderLogoBadge(
+                                provider = TransitProvider.FLIGHT_IXU,
+                                size = 38.dp
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = s.flightsFromIxu,
@@ -2172,7 +2706,8 @@ private fun OptionsStepSheet(
                     Surface(
                         onClick = { flightExpanded = true },
                         shape = RoundedCornerShape(14.dp),
-                        color = SoftSurface,
+                        color = TransitColors.Canvas,
+                        border = BorderStroke(1.dp, TransitColors.Border),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -2182,11 +2717,9 @@ private fun OptionsStepSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = TransitIcons.Flight,
-                                contentDescription = null,
-                                tint = TransitColors.Teal,
-                                modifier = Modifier.size(18.dp)
+                            ProviderLogoBadge(
+                                provider = TransitProvider.FLIGHT_IXU,
+                                size = 22.dp
                             )
                             Text(
                                 text = s.flightsFromIxu,
@@ -2228,9 +2761,9 @@ private fun OptionsStepSheet(
             }
         }
 
-        // 8. Sticky Bottom Action Bar (Crisp white bar + solid Obsidian 54dp Start Trip CTA)
+        // 8. Sticky Bottom Action Bar (Crisp porcelain bar + solid Obsidian 54dp Start Trip CTA)
         Surface(
-            color = Color.White,
+            color = TransitColors.Card,
             shadowElevation = 14.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -2239,7 +2772,7 @@ private fun OptionsStepSheet(
                     .fillMaxWidth()
                     .navigationBarsPadding()
             ) {
-                HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+                HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2293,6 +2826,7 @@ private fun CompactRouteSummary(
     s: Strings,
     lang: AppLanguage,
     editing: Boolean,
+    headerDragModifier: Modifier,
     onBack: () -> Unit,
     onTapOrigin: () -> Unit,
     onTapDest: () -> Unit,
@@ -2309,13 +2843,15 @@ private fun CompactRouteSummary(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = SoftSurface,
+        color = TransitColors.Canvas,
+        border = BorderStroke(1.dp, TransitColors.Border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(headerDragModifier)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2323,7 +2859,7 @@ private fun CompactRouteSummary(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = s.back,
-                        tint = TransitColors.Obsidian
+                        tint = TransitColors.IconTint
                     )
                 }
 
@@ -2341,7 +2877,7 @@ private fun CompactRouteSummary(
                         modifier = Modifier
                             .width(1.5.dp)
                             .height(18.dp)
-                            .background(HandleColor)
+                            .background(HandleIdleColor)
                     )
                     Box(
                         modifier = Modifier
@@ -2372,7 +2908,7 @@ private fun CompactRouteSummary(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+                    HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2421,7 +2957,7 @@ private fun CompactRouteSummary(
                         .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+                    HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
                     PlaceField(
                         label = s.pickupLabel,
                         text = st.originText,
@@ -2456,7 +2992,8 @@ private fun CompactRouteSummary(
                             Surface(
                                 onClick = { onSelectHub(key) },
                                 shape = RoundedCornerShape(10.dp),
-                                color = Color.White,
+                                color = TransitColors.Card,
+                                border = BorderStroke(1.dp, TransitColors.Border),
                                 modifier = Modifier.height(34.dp)
                             ) {
                                 Box(
@@ -2494,7 +3031,7 @@ private fun ObjectiveSegmentedBar(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = PillTrackBg,
+        color = TransitColors.SurfaceSubtle,
         modifier = modifier.height(44.dp)
     ) {
         Row(
@@ -2532,11 +3069,26 @@ private fun SegmentedTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bg by animateColorAsState(
+        targetValue = if (active) TransitColors.Card else Color.Transparent,
+        animationSpec = tween(170),
+        label = "segTabBg"
+    )
+    val ink by animateColorAsState(
+        targetValue = if (active) TransitColors.Obsidian else TransitColors.Muted,
+        animationSpec = tween(170),
+        label = "segTabInk"
+    )
+    val elevation by animateDpAsState(
+        targetValue = if (active) 2.dp else 0.dp,
+        animationSpec = tween(170),
+        label = "segTabElev"
+    )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(11.dp),
-        color = if (active) Color.White else Color.Transparent,
-        shadowElevation = if (active) 2.dp else 0.dp,
+        color = bg,
+        shadowElevation = elevation,
         modifier = modifier
             .fillMaxHeight()
             .semantics {
@@ -2555,7 +3107,7 @@ private fun SegmentedTabItem(
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     letterSpacing = (-0.1).sp
                 ),
-                color = if (active) TransitColors.Obsidian else TransitColors.Muted,
+                color = ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -2577,38 +3129,28 @@ private fun ModernRideOptionRow(
         val busNumbers = journey.legs.filterIsInstance<JourneyLeg.BusLeg>().map { it.routeNumber }.distinct()
 
         val icon: ImageVector
-        val circleBg: Color
-        val iconTint: Color
         val title: String
 
         when {
             hasBus && hasAuto -> {
                 icon = TransitIcons.Bus
-                circleBg = TransitColors.OlaLimeSoft
-                iconTint = TransitColors.TealDark
                 val busStr = if (busNumbers.isNotEmpty()) {
                     if (mr) "बस ${busNumbers.joinToString("+")}" else "Bus ${busNumbers.joinToString("+")}"
                 } else s.bus
-                title = "$busStr + ${if (mr) "ऑटो" else "Auto"}"
+                title = "$busStr + ${if (mr) "ओला ऑटो" else "Ola Auto"}"
             }
             hasBus -> {
                 icon = TransitIcons.Bus
-                circleBg = TransitColors.TealTint
-                iconTint = TransitColors.Teal
                 title = if (busNumbers.isNotEmpty()) {
                     if (mr) "बस ${busNumbers.joinToString(" → ")}" else "Bus ${busNumbers.joinToString(" → ")}"
                 } else s.bus
             }
             hasAuto -> {
                 icon = TransitIcons.Auto
-                circleBg = TransitColors.AutoTint
-                iconTint = TransitColors.Auto
-                title = s.autoEst
+                title = if (mr) "ओला ऑटो / ऑटो (अंदाजे)" else "Ola Auto / Auto (est.)"
             }
             else -> {
                 icon = TransitIcons.Walk
-                circleBg = TransitColors.WalkTint
-                iconTint = TransitColors.Walk
                 title = s.walk
             }
         }
@@ -2619,13 +3161,8 @@ private fun ModernRideOptionRow(
             s.transferCount(journey.transfers)
         }
         val walkText = if (mr) "${journey.totalWalkMeters}मी चालणे" else "${journey.totalWalkMeters}m walk"
-        val basisSuffix = when {
-            journey.usesAutoEstimate -> " · ${s.autoEstFare}"
-            journey.fareCertainty == CertaintyLevel.OFFICIAL_BAND_ESTIMATE -> ""
-            else -> ""
-        }
-        val subtitle = "$transferText · $walkText$basisSuffix"
         val etaWindow = "${formatMinutesOfDay(journey.departMinutes)} – ${formatMinutesOfDay(journey.arriveMinutes)}"
+        val subtitle = "$etaWindow · $transferText · $walkText"
         val fareText = if (journey.fareMinInr == journey.fareMaxInr) "₹${journey.fareMinInr}"
         else "₹${journey.fareMinInr}–${journey.fareMaxInr}"
         val durationText = s.minutes(journey.totalDurationMinutes)
@@ -2637,8 +3174,8 @@ private fun ModernRideOptionRow(
 
         RideOptionUi(
             icon = icon,
-            circleBg = circleBg,
-            iconTint = iconTint,
+            primaryProvider = primaryProviderFor(journey),
+            secondaryProvider = secondaryProviderFor(journey),
             title = title,
             etaWindow = etaWindow,
             subtitle = subtitle,
@@ -2649,25 +3186,51 @@ private fun ModernRideOptionRow(
     }
 
     val rowBg by animateColorAsState(
-        targetValue = if (selected) SelectedRowTint else Color.White,
-        animationSpec = tween(160),
+        targetValue = if (selected) SelectedRowTint else TransitColors.Card,
+        animationSpec = tween(180),
         label = "rideRowBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) TransitColors.Teal else DividerSubtle,
-        animationSpec = tween(160),
+        targetValue = if (selected) TransitColors.Teal else TransitColors.Border,
+        animationSpec = tween(180),
         label = "rideRowBorder"
+    )
+    val borderWidth by animateDpAsState(
+        targetValue = if (selected) 1.5.dp else 1.dp,
+        animationSpec = tween(180),
+        label = "rideRowBorderW"
+    )
+    val rowElevation by animateDpAsState(
+        targetValue = if (selected) 3.dp else 0.dp,
+        animationSpec = tween(180),
+        label = "rideRowElev"
+    )
+    val iconWellBg by animateColorAsState(
+        targetValue = if (selected) TransitColors.Teal else TransitColors.IconBg,
+        animationSpec = tween(180),
+        label = "rideIconBg"
+    )
+    val iconWellTint by animateColorAsState(
+        targetValue = if (selected) Color.White else TransitColors.IconTint,
+        animationSpec = tween(180),
+        label = "rideIconTint"
+    )
+    val durationColor by animateColorAsState(
+        targetValue = if (selected) TransitColors.TealDark else TransitColors.Muted,
+        animationSpec = tween(180),
+        label = "rideDurColor"
     )
 
     Surface(
         onClick = onSelect,
         shape = RoundedCornerShape(16.dp),
         color = rowBg,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
+        border = BorderStroke(borderWidth, borderColor),
+        shadowElevation = rowElevation,
         modifier = Modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
-                contentDescription = "${ui.title}. ${ui.fareText}, ${ui.durationText}. ${ui.etaWindow}. ${ui.subtitle}."
+                contentDescription = "${ui.title}. ${ui.fareText}, ${ui.durationText}. ${ui.subtitle}."
                 this.selected = selected
             }
     ) {
@@ -2682,58 +3245,61 @@ private fun ModernRideOptionRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 44dp tinted circle mode icon
+                // Left: Harmonized transport mode well + corner ProviderLogoBadge
                 Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(ui.circleBg),
+                    modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = ui.icon,
-                        contentDescription = null,
-                        tint = ui.iconTint,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                // Middle: Bold title + ETA + compact 1-line subtitle
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(iconWellBg),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = ui.title,
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.2).sp
-                            ),
-                            color = TransitColors.Obsidian,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = ui.etaWindow,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = TransitColors.Muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Icon(
+                            imageVector = ui.icon,
+                            contentDescription = null,
+                            tint = iconWellTint,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(rowBg)
+                            .padding(1.5.dp)
+                    ) {
+                        ProviderLogoBadge(
+                            provider = ui.primaryProvider,
+                            size = 20.dp
+                        )
+                    }
+                }
+
+                // Middle: Bold title + crisp 1-line tabular ETA & transfer metadata
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = ui.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        ),
+                        color = TransitColors.Obsidian,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         text = ui.subtitle,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal
+                            fontWeight = FontWeight.Normal,
+                            fontFeatureSettings = "tnum"
                         ),
                         color = TransitColors.Muted,
                         maxLines = 1,
@@ -2741,28 +3307,26 @@ private fun ModernRideOptionRow(
                     )
                 }
 
-                // Right: Bold tabular Fare + Duration
+                // Right: Paying Price with Company Provider Logo(s) + tabular Duration
                 Column(
                     horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(
-                        text = ui.fareText,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.3).sp
-                        ),
-                        color = TransitColors.Obsidian,
-                        maxLines = 1
+                    PriceWithProviderBadge(
+                        priceText = ui.fareText,
+                        provider = ui.primaryProvider,
+                        secondaryProvider = ui.secondaryProvider,
+                        fontSize = 18.sp,
+                        color = TransitColors.Obsidian
                     )
                     Text(
                         text = ui.durationText,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
                         ),
-                        color = if (selected) TransitColors.TealDark else TransitColors.Muted,
+                        color = durationColor,
                         maxLines = 1
                     )
                 }
@@ -2791,47 +3355,502 @@ private fun ModernRideOptionRow(
     }
 }
 
+// =========================================================================
+// USP: ALL-APPS PRICE COMPARISON (Bus · Your vehicle · Rapido · Ola · Uber)
+// =========================================================================
+
+private const val ALL_APPS_VISIBLE_COUNT = 4
+private val VehiclePresetChoices: List<VehiclePreset> = VehiclePreset.values().toList()
+
+private fun formatKmpl(value: Double): String =
+    if (value % 1.0 == 0.0) value.toInt().toString() else String.format(Locale.US, "%.1f", value)
+
+private fun vehicleChipLabel(vehicle: UserVehicleProfile, mr: Boolean): String {
+    val preset = vehicle.preset
+    return when {
+        preset == VehiclePreset.NONE -> if (mr) "वाहन जोडा" else "Add vehicle"
+        preset.isElectric -> if (mr) "ईव्ही" else "EV"
+        else -> {
+            val kmpl = vehicle.kmPerLitre.takeIf { it.isFinite() && it > 0.0 } ?: preset.defaultKmPerLitre
+            if (mr) "${formatKmpl(kmpl)} किमी/लि" else "${formatKmpl(kmpl)} km/L"
+        }
+    }
+}
+
+private fun vehicleIconFor(preset: VehiclePreset): ImageVector = when (preset) {
+    VehiclePreset.CAR_HATCHBACK, VehiclePreset.SUV_V8 -> TransitIcons.Car
+    VehiclePreset.EV_SCOOTER -> TransitIcons.Bolt
+    else -> TransitIcons.Bike
+}
+
+private fun presetPillLabel(preset: VehiclePreset, mr: Boolean): String {
+    val name = when (preset) {
+        VehiclePreset.COMMUTER_BIKE -> if (mr) "स्कूटर / बाईक" else "Scooter / Bike"
+        VehiclePreset.MOTORCYCLE_150 -> if (mr) "१५०–२५० सीसी" else "150–250cc"
+        VehiclePreset.HEAVY_BIKE -> if (mr) "हेवी बाईक" else "Heavy bike"
+        VehiclePreset.CAR_HATCHBACK -> if (mr) "कार" else "Car"
+        VehiclePreset.SUV_V8 -> if (mr) "एसयूव्ही" else "SUV"
+        VehiclePreset.EV_SCOOTER -> if (mr) "ईव्ही स्कूटर" else "EV scooter"
+        VehiclePreset.NONE -> if (mr) "वाहन नाही" else "No vehicle"
+    }
+    return if (preset.isElectric || preset == VehiclePreset.NONE || preset.defaultKmPerLitre <= 0.0) name
+    else "$name · ${formatKmpl(preset.defaultKmPerLitre)}"
+}
+
+private fun providerForRide(kind: RideOptionKind): TransitProvider = when (kind) {
+    RideOptionKind.SMART_CITY_BUS -> TransitProvider.SMART_CITY_BUS
+    RideOptionKind.OWN_VEHICLE -> TransitProvider.OWN_VEHICLE
+    RideOptionKind.RAPIDO_BIKE, RideOptionKind.RAPIDO_AUTO -> TransitProvider.RAPIDO
+    RideOptionKind.UBER_AUTO -> TransitProvider.UBER
+    RideOptionKind.OLA_AUTO, RideOptionKind.CAB -> TransitProvider.OLA_AUTO
+}
+
+private fun ridePriceText(option: RideComparisonOption): String =
+    if (option.minFareInr == option.maxFareInr) "₹${option.minFareInr}"
+    else "₹${option.minFareInr}–${option.maxFareInr}"
+
+private fun rideMetaLine(option: RideComparisonOption, s: Strings, mr: Boolean, isWinner: Boolean): String {
+    val estimatePrefix = if (option.isEstimate && option.kind != RideOptionKind.OWN_VEHICLE) "~" else ""
+    val duration = estimatePrefix + s.minutes(option.etaMinutes) + " · ${option.averageKmh} km/h"
+    val tag = when (option.kind) {
+        RideOptionKind.SMART_CITY_BUS -> {
+            val timeEst = option.noteEn.contains("time est.")
+            when {
+                mr && timeEst -> "अधिकृत टप्पा दर · वेळ अंदाजे"
+                mr -> "अधिकृत टप्पा दर"
+                timeEst -> "Official slab · time est."
+                else -> "Official slab"
+            }
+        }
+        RideOptionKind.OWN_VEHICLE -> {
+            val note = if (mr) option.noteMr else option.noteEn
+            var base = note.substringBefore(" — ").substringBefore(" · ")
+            if (!mr) base = base.replace(" petrol at ", " · ")
+            val savings = if (isWinner) null else if (mr) option.savingsNoteMr else option.savingsNoteEn
+            listOfNotNull(base.takeIf { it.isNotBlank() }, savings).joinToString(" · ")
+        }
+        else -> if (mr) "अंदाजे · अ‍ॅपमध्ये थेट दर तपासा" else "Est. · check live fare in app"
+    }
+    return if (tag.isBlank()) duration else "$duration · $tag"
+}
+
+/** Savings headline for the #1 best-economics row (engine note first, else delta vs runner-up). */
+private fun winnerSavingsText(options: List<RideComparisonOption>, mr: Boolean): String? {
+    val winner = options.firstOrNull() ?: return null
+    val engineNote = if (mr) winner.savingsNoteMr else winner.savingsNoteEn
+    if (!engineNote.isNullOrBlank() && !engineNote.startsWith("Bus saves") && !engineNote.startsWith("बसने")) {
+        return engineNote
+    }
+    val runnerUp = options.getOrNull(1) ?: return null
+    val delta = runnerUp.minFareInr - winner.minFareInr
+    if (delta <= 0) return null
+    val runnerName = if (mr) runnerUp.titleMr else runnerUp.titleEn
+    return if (mr) "$runnerName पेक्षा ₹$delta कमी" else "₹$delta less than $runnerName"
+}
+
 @Composable
-private fun ExternalRidePill(
-    label: String,
-    desc: String,
-    icon: ImageVector,
-    containerColor: Color,
-    iconTint: Color,
-    textColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun AllAppsPriceComparisonSection(
+    options: List<RideComparisonOption>,
+    vehicle: UserVehicleProfile,
+    s: Strings,
+    mr: Boolean,
+    showAll: Boolean,
+    onToggleShowAll: () -> Unit,
+    vehiclePickerOpen: Boolean,
+    onToggleVehiclePicker: () -> Unit,
+    onPickVehicle: (VehiclePreset) -> Unit,
+    onOptionClick: (RideComparisonOption) -> Unit,
+    onOpenOla: () -> Unit,
+    onOpenUber: () -> Unit
 ) {
+    val winnerSavings = remember(options, mr) { winnerSavingsText(options, mr) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // Header: title + subtitle (left) · vehicle chip (right)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = if (mr) "सर्वोत्तम दर · सर्व अ‍ॅप्स" else "Compare fares",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-0.3).sp
+                    ),
+                    color = TransitColors.Obsidian,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (mr) "सर्वात स्वस्त प्रथम · समान मार्ग" else "Estimates · lowest first",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = TransitColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            VehicleChip(
+                vehicle = vehicle,
+                mr = mr,
+                open = vehiclePickerOpen,
+                onClick = onToggleVehiclePicker
+            )
+        }
+
+        // Inline 1-row vehicle preset selector (no screen change)
+        AnimatedVisibility(
+            visible = vehiclePickerOpen,
+            enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
+            exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeOut(tween(120))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                VehiclePresetChoices.forEach { preset ->
+                    FilterChipPill(
+                        label = presetPillLabel(preset, mr),
+                        selected = preset == vehicle.preset
+                    ) { onPickVehicle(preset) }
+                }
+            }
+        }
+
+        // Cheapest-first app price rows
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = TransitColors.Card,
+            border = BorderStroke(1.dp, TransitColors.Border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, option ->
+                    val row: @Composable () -> Unit = {
+                        Column(Modifier.fillMaxWidth()) {
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 58.dp),
+                                    thickness = 0.75.dp,
+                                    color = TransitColors.SurfaceSubtle
+                                )
+                            }
+                            AppPriceRow(
+                                option = option,
+                                isWinner = index == 0,
+                                winnerSavings = if (index == 0) winnerSavings else null,
+                                s = s,
+                                mr = mr,
+                                onClick = { onOptionClick(option) },
+                                onOpenOla = onOpenOla,
+                                onOpenUber = onOpenUber
+                            )
+                        }
+                    }
+                    if (index < ALL_APPS_VISIBLE_COUNT) {
+                        row()
+                    } else {
+                        AnimatedVisibility(
+                            visible = showAll,
+                            enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(160)),
+                            exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeOut(tween(120))
+                        ) { row() }
+                    }
+                }
+
+                if (options.size > ALL_APPS_VISIBLE_COUNT) {
+                    HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 40.dp)
+                            .clickable(role = Role.Button, onClick = onToggleShowAll)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = if (showAll) {
+                                if (mr) "कमी दाखवा" else "Show fewer"
+                            } else {
+                                if (mr) "सर्व ${options.size} पर्याय दाखवा" else "Show all ${options.size} options"
+                            },
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = TransitColors.Teal
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VehicleChip(
+    vehicle: UserVehicleProfile,
+    mr: Boolean,
+    open: Boolean,
+    onClick: () -> Unit
+) {
+    val bg by animateColorAsState(
+        targetValue = if (open) TransitColors.Obsidian else TransitColors.SurfaceSubtle,
+        animationSpec = tween(160),
+        label = "vehicleChipBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (open) Color.White else TransitColors.Obsidian,
+        animationSpec = tween(160),
+        label = "vehicleChipFg"
+    )
+    val label = vehicleChipLabel(vehicle, mr)
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = containerColor,
-        modifier = modifier
-            .height(44.dp)
-            .semantics { contentDescription = desc }
+        color = bg,
+        modifier = Modifier
+            .heightIn(min = 34.dp)
+            .semantics {
+                contentDescription = if (mr) "तुमचे वाहन: $label" else "Your vehicle: $label"
+                this.selected = open
+            }
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
-                imageVector = icon,
+                imageVector = vehicleIconFor(vehicle.preset),
                 contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(16.dp)
+                tint = if (open) TransitColors.OlaLime else TransitColors.Teal,
+                modifier = Modifier.size(15.dp)
             )
-            Spacer(Modifier.width(5.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = fg,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppPriceRow(
+    option: RideComparisonOption,
+    isWinner: Boolean,
+    winnerSavings: String?,
+    s: Strings,
+    mr: Boolean,
+    onClick: () -> Unit,
+    onOpenOla: () -> Unit,
+    onOpenUber: () -> Unit
+) {
+    val title = if (mr) option.titleMr else option.titleEn
+    val meta = remember(option, mr, isWinner, s) { rideMetaLine(option, s, mr, isWinner) }
+    val price = ridePriceText(option)
+    val provider = providerForRide(option.kind)
+    val isInApp = option.kind == RideOptionKind.SMART_CITY_BUS || option.kind == RideOptionKind.OWN_VEHICLE
+    val isCab = option.kind == RideOptionKind.CAB
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isWinner) TransitColors.TealTint else Color.Transparent)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append(title).append(". ").append(price).append(". ").append(meta).append('.')
+                    if (isWinner) append(if (mr) " सर्वोत्तम." else " Best value.")
+                    winnerSavings?.let { append(' ').append(it).append('.') }
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        ProviderLogoBadge(provider = provider, size = 36.dp)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp
+                ),
+                color = TransitColors.Obsidian,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isWinner) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = if (mr) "सर्वोत्तम" else "Best value",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.2.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(TransitColors.Teal)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                    if (winnerSavings != null) {
+                        Text(
+                            text = winnerSavings,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = TransitColors.TealDark,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 11.5.sp,
+                    fontFeatureSettings = "tnum"
+                ),
+                color = TransitColors.Muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            PriceWithProviderBadge(
+                priceText = price,
+                provider = provider,
+                secondaryProvider = if (isCab) TransitProvider.UBER else null,
+                fontSize = 16.sp,
+                color = if (isWinner) TransitColors.TealDark else TransitColors.Obsidian
+            )
+            if (isCab) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    RideLaunchChip(label = "Ola", onClick = onOpenOla)
+                    RideLaunchChip(label = "Uber", onClick = onOpenUber)
+                }
+            } else {
+                RideActionBadge(
+                    text = if (isInApp) {
+                        if (mr) "सुरू करा" else "Start"
+                    } else {
+                        if (mr) "उघडा" else "Open"
+                    },
+                    external = !isInApp,
+                    emphasized = isWinner
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RideActionBadge(text: String, external: Boolean, emphasized: Boolean) {
+    val bg = if (emphasized) TransitColors.Obsidian else TransitColors.SurfaceSubtle
+    val fg = if (emphasized) Color.White else TransitColors.Obsidian
+    val accent = if (emphasized) TransitColors.OlaLime else TransitColors.Teal
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (!external) {
+            Icon(
+                imageVector = TransitIcons.PlayArrow,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(11.dp)
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = fg,
+            maxLines = 1
+        )
+        if (external) {
+            Icon(
+                imageVector = TransitIcons.OpenInNew,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(11.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RideLaunchChip(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = TransitColors.SurfaceSubtle,
+        modifier = Modifier
+            .heightIn(min = 24.dp)
+            .semantics { contentDescription = "Open $label" }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = textColor,
+                color = TransitColors.Obsidian,
                 maxLines = 1
+            )
+            Icon(
+                imageVector = TransitIcons.OpenInNew,
+                contentDescription = null,
+                tint = TransitColors.Teal,
+                modifier = Modifier.size(11.dp)
             )
         }
     }
@@ -2855,11 +3874,21 @@ private fun FilterSectionLabel(text: String) {
 
 @Composable
 private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) TransitColors.Obsidian else TransitColors.Card,
+        animationSpec = tween(160),
+        label = "chipBg"
+    )
+    val ink by animateColorAsState(
+        targetValue = if (selected) Color.White else TransitColors.Obsidian,
+        animationSpec = tween(160),
+        label = "chipInk"
+    )
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
-        color = if (selected) TransitColors.Obsidian else Color.White,
-        border = if (selected) null else BorderStroke(1.dp, DividerSubtle),
+        color = bg,
+        border = if (selected) null else BorderStroke(1.dp, TransitColors.Border),
         modifier = Modifier
             .heightIn(min = 38.dp)
             .semantics { this.selected = selected }
@@ -2883,7 +3912,7 @@ private fun FilterChipPill(label: String, selected: Boolean, onClick: () -> Unit
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                 ),
-                color = if (selected) Color.White else TransitColors.Obsidian
+                color = ink
             )
         }
     }
@@ -2927,7 +3956,8 @@ private fun ClarificationCard(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = SoftSurface,
+        color = TransitColors.Canvas,
+        border = BorderStroke(1.dp, TransitColors.Border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -3004,8 +4034,8 @@ private fun PlaceField(
                 label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
+                    focusedContainerColor = TransitColors.Card,
+                    unfocusedContainerColor = TransitColors.Card,
                     focusedBorderColor = TransitColors.Teal,
                     unfocusedBorderColor = TransitColors.Border,
                     focusedLabelColor = TransitColors.Teal
@@ -3037,7 +4067,7 @@ private fun PlaceField(
                     .clickable(role = Role.Button) { onSelect(p) }
                     .padding(horizontal = 10.dp, vertical = 10.dp)
             )
-            HorizontalDivider(thickness = 0.75.dp, color = DividerSubtle)
+            HorizontalDivider(thickness = 0.75.dp, color = TransitColors.SurfaceSubtle)
         }
     }
 }
@@ -3058,7 +4088,8 @@ private fun HonestEmptyStateCard(
     val isStepFreeBlock = reason == NoJourneyReason.NO_VERIFIED_STEP_FREE
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = SoftSurface,
+        color = TransitColors.Canvas,
+        border = BorderStroke(1.dp, TransitColors.Border),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -3081,7 +4112,8 @@ private fun HonestEmptyStateCard(
             Surface(
                 onClick = onCallHelpline,
                 shape = RoundedCornerShape(12.dp),
-                color = if (isStepFreeBlock) TransitColors.Warn else Color.White,
+                color = if (isStepFreeBlock) TransitColors.Warn else TransitColors.Card,
+                border = if (isStepFreeBlock) null else BorderStroke(1.dp, TransitColors.Border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 46.dp)
@@ -3198,9 +4230,10 @@ private fun TimeDialog(
         initialMinute = currentMinutes % 60,
         is24Hour = true
     )
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color.White,
+        containerColor = TransitColors.Card,
         title = {
             Text(
                 text = s.pickTime,
@@ -3212,7 +4245,7 @@ private fun TimeDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = PillTrackBg,
+                    color = TransitColors.SurfaceSubtle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(44.dp)
@@ -3227,7 +4260,7 @@ private fun TimeDialog(
                             Surface(
                                 onClick = { mode = m },
                                 shape = RoundedCornerShape(9.dp),
-                                color = if (active) Color.White else Color.Transparent,
+                                color = if (active) TransitColors.Card else Color.Transparent,
                                 shadowElevation = if (active) 2.dp else 0.dp,
                                 modifier = Modifier
                                     .weight(1f)
@@ -3258,7 +4291,7 @@ private fun TimeDialog(
                         Surface(
                             onClick = { onApply(mode, m) },
                             shape = RoundedCornerShape(9.dp),
-                            color = if (m == currentMinutes) TransitColors.Obsidian else PillTrackBg,
+                            color = if (m == currentMinutes) TransitColors.Obsidian else TransitColors.SurfaceSubtle,
                             modifier = Modifier.height(34.dp)
                         ) {
                             Box(Modifier.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {

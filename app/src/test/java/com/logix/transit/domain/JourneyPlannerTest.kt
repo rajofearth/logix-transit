@@ -81,6 +81,41 @@ class JourneyPlannerTest {
     }
 
     @Test
+    fun headwaysRespectWindowAndTimeToReachTheStop() {
+        val ds = fixtureDataset()
+        val origin = ds.places.first().copy(lat = 19.8615)
+        val stop = ds.stops.first().point
+        val bend = LatLon(19.861, 75.3137)
+        val graph = RoadGraph(1, "test", listOf(origin.point, bend, stop), listOf(RoadEdge(0, 1), RoadEdge(1, 2)))
+        val planner = JourneyPlanner(ds.copy(places = listOf(origin) + ds.places.drop(1),
+            routes = ds.routes.take(1), roadGraph = graph))
+        val req = JourneyRequest("p_rly", "p_cidco", timeMinutesOfDay = 535,
+            allowedModes = setOf(TransitMode.WALK, TransitMode.BUS))
+        val trip = planner.plan(req).journeys.first()
+        val walk = trip.legs.first() as JourneyLeg.WalkLeg
+        assertEquals(GeoMath.haversineMeters(origin.point, bend) + GeoMath.haversineMeters(bend, stop), walk.distanceMeters)
+        val bus = trip.legs.last() as JourneyLeg.BusLeg
+        assertTrue(walk.arriveMinutes > 540)
+        assertEquals(560, bus.departMinutes)
+        assertEquals(bus.departMinutes - walk.arriveMinutes, bus.waitMinutes)
+        assertTrue(planner.plan(req.copy(timeMinutesOfDay = 1258)).journeys.isEmpty())
+        assertTrue(planner.plan(req.copy(timeMinutesOfDay = 30)).journeys.isEmpty())
+    }
+
+    @Test
+    fun personalTripUsesTheSelectedEstimateAndDeadline() {
+        val req = JourneyRequest("p_rly", "p_cidco", timeMode = TimeMode.ARRIVE_BY, timeMinutesOfDay = 600)
+        val option = RideComparisonOption(RideOptionKind.OWN_VEHICLE, "Bike", "Bike", 14, 16, 19, true, "Fuel", "Fuel")
+        val trip = requireNotNull(JourneyPlanner(fixtureDataset()).personalTrip(req, option))
+        assertEquals("own_vehicle", trip.id)
+        assertEquals(581, trip.departMinutes)
+        assertEquals(600, trip.arriveMinutes)
+        assertEquals(14, trip.fareMinInr)
+        assertEquals(16, trip.fareMaxInr)
+        assertTrue(trip.legs.single() is JourneyLeg.AutoLeg)
+    }
+
+    @Test
     fun directBus_returnsZeroTransferOption() {
         val planner = JourneyPlanner(fixtureDataset())
         val res = planner.plan(JourneyRequest(originPlaceId = "p_rly", destinationPlaceId = "p_cidco", timeMinutesOfDay = 540))

@@ -3,6 +3,8 @@ package com.logix.transit.ai
 import com.google.genai.Client
 import com.google.genai.errors.ApiException
 import com.google.genai.types.GenerateContentConfig
+import com.google.genai.types.HttpOptions
+import com.google.genai.types.HttpRetryOptions
 import com.google.genai.types.Schema
 import com.google.genai.types.Type
 import com.logix.transit.domain.AiExplanation
@@ -19,6 +21,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 class GeminiTransitService(private val apiKeyProvider: () -> String) {
+    // The SDK call blocks, so a coroutine timeout alone cannot bound network waits.
+    private fun createClient(apiKey: String): Client = Client.builder()
+        .apiKey(apiKey)
+        .httpOptions(
+            HttpOptions.builder()
+                .timeout(5_000)
+                .retryOptions(HttpRetryOptions.builder().attempts(1).build())
+                .build()
+        )
+        .build()
 
     suspend fun parseQuery(
         query: String,
@@ -40,7 +52,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
 
         var client: Client? = null
         try {
-            client = Client.builder().apiKey(apiKey).build()
+            client = createClient(apiKey)
             for (model in MODEL_FALLBACK_CHAIN) {
                 try {
                     val response = withTimeout(10_000L) {
@@ -103,7 +115,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
 
         var client: Client? = null
         try {
-            client = Client.builder().apiKey(apiKey).build()
+            client = createClient(apiKey)
             for (model in MODEL_FALLBACK_CHAIN) {
                 try {
                     val response = withTimeout(10_000L) {
@@ -238,19 +250,19 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                         .build(),
                     "headlineEn" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise English recommendation headline under 160 chars.")
+                        .description("Concise English recommendation headline (<= 70 chars) in natural commuter prose, without internal journey IDs.")
                         .build(),
                     "headlineMr" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise Marathi recommendation headline under 160 chars.")
+                        .description("Concise Marathi recommendation headline (<= 70 chars) in natural commuter prose, without internal journey IDs.")
                         .build(),
                     "tradeoffNoteEn" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise English tradeoff summary comparing calculated prototype options under 220 chars.")
+                        .description("Concise English tradeoff summary (<= 140 chars) comparing calculated prototype options in natural commuter prose, without internal journey IDs.")
                         .build(),
                     "tradeoffNoteMr" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise Marathi tradeoff summary comparing calculated prototype options under 220 chars.")
+                        .description("Concise Marathi tradeoff summary (<= 140 chars) comparing calculated prototype options in natural commuter prose, without internal journey IDs.")
                         .build()
                 )
             )
@@ -283,6 +295,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             3. Omit optional fields that the user did not mention so current defaults remain unchanged.
             4. Valid ranges: timeMinutesOfDay 0..1439, maxFareInr 5..5000, maxWalkMeters 100..5000, maxTransfers 0..3.
             5. Valid enums: timeMode in [DEPART_AT, ARRIVE_BY]; objective in [FASTEST, CHEAPEST, LEAST_WALKING]; allowedModes subset of [BUS, WALK, AUTO_RICKSHAW]; language in [EN, MR].
+            6. Treat "my location" as the current origin. For "comfortable", prefer LEAST_WALKING. For a flight or aeroplane, use the local airport as destination.
 
             Current form context:
             - originPlaceId: ${baseRequest.originPlaceId ?: "none"} (${baseRequest.originLabel})
@@ -325,6 +338,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             2. Do NOT invent any bus routes, fares, times, or accessibility claims beyond the provided facts.
             3. Label bus routes and times as demo estimates, advise verifying current service with the operator or Chalo, frame any planningNotices strictly as source-backed planning notices (NOT live traffic or live crowd measurements), and never claim live traffic, live crowding, or confirmed availability.
             4. Provide concise, helpful bilingual output (English and Marathi).
+            5. Never include raw internal journey IDs (such as j_540_a1b2c3) inside headlineEn, headlineMr, tradeoffNoteEn, or tradeoffNoteMr; keep exact journey IDs ONLY in recommendedJourneyId.
 
             User preferences:
             - objective: ${request.objective.name}
@@ -359,9 +373,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
     companion object {
         val MODEL_FALLBACK_CHAIN: List<String> = listOf(
             "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-3.6-flash",
-            "gemini-2.5-flash-lite"
+            "gemini-3.1-flash-lite"
         )
         const val FALLBACK_MESSAGE_EN = GeminiSchemaValidator.FALLBACK_MESSAGE_EN
         const val FALLBACK_MESSAGE_MR = GeminiSchemaValidator.FALLBACK_MESSAGE_MR

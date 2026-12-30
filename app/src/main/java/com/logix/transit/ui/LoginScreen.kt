@@ -1,9 +1,20 @@
 package com.logix.transit.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,11 +42,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -61,32 +77,56 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.logix.transit.R
+import com.logix.transit.data.VehiclePreset
 import com.logix.transit.domain.AppLanguage
 import com.logix.transit.ui.theme.TransitColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private data class OnboardingVehicleOption(
+    val preset: VehiclePreset,
+    val titleEn: String,
+    val titleMr: String,
+    val mileageTag: String
+)
+
+private val MaharashtraVehicleOptions = listOf(
+    OnboardingVehicleOption(VehiclePreset.NONE, "No vehicle", "वाहन नाही", "Bus & apps"),
+    OnboardingVehicleOption(VehiclePreset.COMMUTER_BIKE, "Activa / Splendor", "अ‍ॅक्टिव्हा / स्प्लेंडर", "58 km/L"),
+    OnboardingVehicleOption(VehiclePreset.MOTORCYCLE_150, "Pulsar / Shine", "पल्सर / शाईन", "38 km/L"),
+    OnboardingVehicleOption(VehiclePreset.EV_SCOOTER, "EV Scooter", "ईव्ही स्कूटर", "₹0.35/km"),
+    OnboardingVehicleOption(VehiclePreset.CAR_HATCHBACK, "Swift / WagonR", "स्विफ्ट / वॅगनआर", "16 km/L"),
+    OnboardingVehicleOption(VehiclePreset.HEAVY_BIKE, "Bullet / 350cc", "बुलेट / ३५० सीसी", "14 km/L"),
+    OnboardingVehicleOption(VehiclePreset.SUV_V8, "Scorpio / SUV", "स्कॉर्पिओ / एसयूव्ही", "8 km/L")
+)
 
 @Composable
 fun LoginScreen(
     strings: Strings,
     lang: AppLanguage,
     onLang: (AppLanguage) -> Unit,
-    onLogin: (name: String, phone: String) -> Unit
+    onLogin: (name: String, phone: String) -> Unit,
+    initialVehicle: VehiclePreset = VehiclePreset.NONE,
+    onSelectVehicle: (VehiclePreset) -> Unit = {}
 ) {
     // Pre-filled dummy autofill credentials (editable anytime)
     var name by rememberSaveable { mutableStateOf("Rushi") }
     var phone by rememberSaveable { mutableStateOf("9876543210") }
+    var selectedVehicle by rememberSaveable { mutableStateOf(initialVehicle) }
     var isSigningIn by remember { mutableStateOf(false) }
+    // Interactive onboarding: 0 = Voice/Map MVP, 1 = Multi-App & Fuel Economics MVP, 2 = Quick Setup & Sign In
+    var onboardingStep by rememberSaveable { mutableIntStateOf(0) }
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
 
-    val performLogin: (String, String) -> Unit = { rawName, rawPhone ->
+    val performLogin: (String, String, VehiclePreset) -> Unit = { rawName, rawPhone, preset ->
         if (!isSigningIn) {
             focusManager.clearFocus()
             isSigningIn = true
             val resolvedName = rawName.trim().ifBlank { "Rushi" }
             val resolvedPhone = rawPhone.trim().ifBlank { "9876543210" }
+            onSelectVehicle(preset)
             scope.launch {
                 // Brief tactile hold so the login state is clearly felt before entering the map
                 delay(850L)
@@ -96,7 +136,7 @@ fun LoginScreen(
     }
 
     val submitLogin = {
-        performLogin(name, phone)
+        performLogin(name, phone, selectedVehicle)
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -135,12 +175,27 @@ fun LoginScreen(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Right-aligned minimal EN | मराठी pill
+                    // Top row: optional Skip during interactive preview + minimal EN | मराठी pill
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (onboardingStep < 2) {
+                            TextButton(
+                                onClick = { onboardingStep = 2 },
+                                contentPadding = PaddingValues(horizontal = 4.dp)
+                            ) {
+                                Text(
+                                    text = if (lang == AppLanguage.MR) "वगळा" else "Skip",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TransitColors.Muted
+                                )
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
                         LoginLangPill(
                             strings = strings,
                             lang = lang,
@@ -148,7 +203,7 @@ fun LoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(20.dp))
 
                     // Editorial brand header directly on white
                     Image(
@@ -156,33 +211,58 @@ fun LoginScreen(
                         contentDescription = strings.appName,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
                         text = strings.appName,
-                        fontSize = 32.sp,
-                        lineHeight = 38.sp,
+                        fontSize = 30.sp,
+                        lineHeight = 36.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.9).sp,
+                        letterSpacing = (-0.8).sp,
                         color = TransitColors.Obsidian
                     )
 
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
 
                     Text(
                         text = strings.citySubtitle,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp,
                         fontWeight = FontWeight.Medium,
                         color = TransitColors.Muted
                     )
 
-                    Spacer(modifier = Modifier.height(36.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
 
+                    // Interactive MVP onboarding preview -> Smoothly transitions into Quick Login + Vehicle Picker
+                    AnimatedContent(
+                        targetState = onboardingStep,
+                        transitionSpec = {
+                            val forward = targetState >= initialState
+                            (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { w ->
+                                    if (forward) w / 6 else -w / 6
+                                }) togetherWith
+                                (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                                    slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w ->
+                                        if (forward) -w / 6 else w / 6
+                                    })
+                        },
+                        label = "onboardingStep"
+                    ) { step ->
+                        if (step < 2) {
+                            OnboardingMvpPreview(
+                                step = step,
+                                lang = lang,
+                                onNext = { onboardingStep = step + 1 },
+                                onSelectStep = { onboardingStep = it }
+                            )
+                        } else {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                     // Sleek filled-surface inputs directly on white (pre-filled with editable dummy data)
                     OutlinedTextField(
                         value = name,
@@ -247,6 +327,64 @@ fun LoginScreen(
                             .heightIn(min = 56.dp)
                     )
 
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // Optional onboarding vehicle picker (Maharashtra bikes & cars for live mileage/savings comparison)
+                    val mr = lang == AppLanguage.MR
+                    Text(
+                        text = if (mr) "तुमचे स्वतःचे वाहन आहे का? (ऐच्छिक)" else "Your vehicle (optional)",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TransitColors.Ink
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (mr) "बस व अ‍ॅप्ससोबत इंधन खर्चाची तुलना करण्यासाठी निवडा" else "Compare petrol/EV cost vs Bus, Rapido, Ola & Uber",
+                        fontSize = 12.sp,
+                        color = TransitColors.Muted
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MaharashtraVehicleOptions.forEach { opt ->
+                            val isSelected = selectedVehicle == opt.preset
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) TransitColors.Obsidian else TransitColors.SurfaceSubtle,
+                                border = if (isSelected) null else BorderStroke(1.dp, TransitColors.Border),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = !isSigningIn, role = Role.RadioButton) {
+                                        selectedVehicle = opt.preset
+                                    }
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = if (mr) opt.titleMr else opt.titleEn,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isSelected) Color.White else TransitColors.Ink,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = opt.mileageTag,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (isSelected) TransitColors.OlaLime else TransitColors.Muted,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(20.dp))
 
                     // Primary 56dp solid Obsidian CTA with brief signing-in hold
@@ -302,7 +440,7 @@ fun LoginScreen(
                         onClick = {
                             name = "Rushi"
                             phone = "9876543210"
-                            performLogin("Rushi", "9876543210")
+                            performLogin("Rushi", "9876543210", selectedVehicle)
                         },
                         enabled = !isSigningIn,
                         shape = RoundedCornerShape(16.dp),
@@ -328,6 +466,9 @@ fun LoginScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                            }
+                        }
+                    }
                 }
 
                 // Subtle centered footer note directly on white
@@ -339,9 +480,239 @@ fun LoginScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 28.dp, start = 8.dp, end = 8.dp)
+                        .padding(top = 20.dp, start = 8.dp, end = 8.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingMvpPreview(
+    step: Int,
+    lang: AppLanguage,
+    onNext: () -> Unit,
+    onSelectStep: (Int) -> Unit
+) {
+    val mr = lang == AppLanguage.MR
+    var selectedCompareIdx by rememberSaveable { mutableIntStateOf(0) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (step == 0) {
+            // MVP 1: Voice + Road-Snapped Map + Satellite + Offline
+            Text(
+                text = if (mr) "बोला किंवा टॅप करा, थेट मार्ग पहा" else "Speak or tap. Real road routes.",
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = TransitColors.Obsidian
+            )
+            Text(
+                text = if (mr) "इंग्रजी, हिंग्लिश किंवा मराठीत बोला — ऑफलाइन मार्ग, सॅटेलाइट नकाशा आणि आवाजात मार्गदर्शन." else "Speak in English, Hinglish, or Marathi — clean local road routes, Satellite view, and voice steps even offline.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = TransitColors.Muted
+            )
+
+            // Interactive mini visual preview card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = TransitColors.Canvas,
+                border = BorderStroke(1.dp, TransitColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(TransitColors.Teal),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = TransitIcons.Mic,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = if (mr) "\"माझे ठिकाण ते प्रोझोन मॉल\"" else "\"My location to Prozone Mall\"",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TransitColors.Obsidian
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OnboardingMiniPill(TransitProvider.SMART_CITY_BUS, if (mr) "बस" else "Bus", Modifier.weight(1f))
+                        OnboardingMiniPill(TransitProvider.OLA_AUTO, if (mr) "ऑटो" else "Auto", Modifier.weight(1f))
+                        OnboardingMiniPill(TransitProvider.FLIGHT_IXU, "IXU", Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            // MVP 2: Interactive Multi-App & Own-Vehicle Economics Comparison
+            Text(
+                text = if (mr) "सर्व अ‍ॅप्स व इंधन खर्च एकाच ठिकाणी" else "Compare Bus, your bike & ride apps.",
+                fontSize = 22.sp,
+                lineHeight = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+                color = TransitColors.Obsidian
+            )
+            Text(
+                text = if (mr) "स्मार्ट सिटी बस, स्वतःचे वाहन (पेट्रोल/EV), रॅपिडो, ओला आणि उबरची एका नजरेत तुलना करा व थेट अ‍ॅप उघडा." else "See Smart City Bus, your vehicle fuel cost, Rapido, Ola & Uber side-by-side — then jump straight into any app.",
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = TransitColors.Muted
+            )
+
+            // Interactive tappable mini economics preview (Railway Station -> Prozone Mall ~6.8 km)
+            val rows = listOf(
+                Triple(TransitProvider.SMART_CITY_BUS, if (mr) "स्मार्ट सिटी बस · ३५ मि." else "Smart City Bus · 35 min", "₹15"),
+                Triple(TransitProvider.OWN_VEHICLE, if (mr) "अ‍ॅक्टिव्हा (58 km/L) · १८ मि." else "Activa (58 km/L) · 18 min", "₹12"),
+                Triple(TransitProvider.RAPIDO, if (mr) "रॅपिडो बाईक · १९ मि." else "Rapido Bike · 19 min", "₹45–59"),
+                Triple(TransitProvider.OLA_AUTO, if (mr) "ओला ऑटो · २२ मि." else "Ola Auto · 22 min", "₹95–125")
+            )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = TransitColors.Canvas,
+                border = BorderStroke(1.dp, TransitColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rows.forEachIndexed { idx, (provider, title, price) ->
+                        val active = selectedCompareIdx == idx
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (active) Color.White else Color.Transparent,
+                            border = if (active) BorderStroke(1.2.dp, TransitColors.Teal) else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { selectedCompareIdx = idx }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                ProviderLogoBadge(provider = provider, size = 26.dp)
+                                Text(
+                                    text = title,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = TransitColors.Obsidian,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = price,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (active) TransitColors.Teal else TransitColors.Obsidian
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Animated progress indicator dots
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            repeat(3) { idx ->
+                val isActive = idx == step
+                val width by animateDpAsState(
+                    targetValue = if (isActive) 22.dp else 7.dp,
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    label = "dotW"
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .height(7.dp)
+                        .width(width)
+                        .clip(CircleShape)
+                        .background(if (isActive) TransitColors.Obsidian else TransitColors.BorderStrong)
+                        .clickable { onSelectStep(idx) }
+                )
+            }
+        }
+
+        Button(
+            onClick = onNext,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = TransitColors.Obsidian,
+                contentColor = Color.White
+            ),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+        ) {
+            Text(
+                text = if (step == 0) {
+                    if (mr) "पुढे पहा" else "Next"
+                } else {
+                    if (mr) "सुरू करा" else "Get started"
+                },
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White
+            )
+        }
+    }
+}
+
+@Composable
+private fun OnboardingMiniPill(
+    provider: TransitProvider,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, TransitColors.Border),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ProviderLogoBadge(provider = provider, size = 20.dp)
+            Text(
+                text = label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TransitColors.Obsidian,
+                maxLines = 1
+            )
         }
     }
 }
