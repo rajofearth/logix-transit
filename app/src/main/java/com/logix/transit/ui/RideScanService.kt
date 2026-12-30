@@ -102,8 +102,8 @@ class RideScanService : AccessibilityService() {
                         RideScan.add(ScanResult(app.label, emptyList(), false, "App unavailable"))
                         continue
                     }
+                    val result = readListing(app, a, b, firstApp = !switched)
                     switched = true
-                    val result = readListing(app, a, b)
                     if (result == null) {
                         userLeft = true
                         break
@@ -120,7 +120,7 @@ class RideScanService : AccessibilityService() {
         }
     }
 
-    private suspend fun readListing(app: Rider, a: Place, b: Place): ScanResult? {
+    private suspend fun readListing(app: Rider, a: Place, b: Place, firstApp: Boolean): ScanResult? {
         var entered = false
         var pickupConfirm = false
         var last = emptyList<ScreenFare>()
@@ -129,7 +129,8 @@ class RideScanService : AccessibilityService() {
             delay(RideScanTiming.TICK_MS)
             val root = rootInActiveWindow
             val owner = root?.packageName?.toString()
-            val action = RideScanControl.onTick(RideScanControl.classify(owner, app.pkg, logixPkg), entered)
+            val action = RideScanControl.onTick(
+                RideScanControl.classify(owner, app.pkg, logixPkg), entered, tick, firstApp)
             when (action) {
                 ScanTickAction.USER_LEFT -> return null
                 ScanTickAction.WAIT -> return@repeat

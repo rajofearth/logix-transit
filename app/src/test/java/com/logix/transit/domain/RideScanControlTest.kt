@@ -11,23 +11,33 @@ class RideScanControlTest {
 
     @Test fun slowLaunchWaitsInsteadOfEndingTheScan() {
         assertEquals(ScanTickAction.WAIT, RideScanControl.onTick(
-            RideScanControl.classify(logix, uber, logix), entered = false))
+            RideScanControl.classify(logix, uber, logix), entered = false, tick = 10, firstApp = true))
         assertEquals(ScanTickAction.WAIT, RideScanControl.onTick(
-            RideScanControl.classify("com.rapido.passenger", uber, logix), entered = false))
+            RideScanControl.classify("com.rapido.passenger", uber, logix), entered = false, tick = 10, firstApp = true))
         assertEquals(ScanTickAction.WAIT, RideScanControl.onTick(
-            RideScanControl.classify("com.android.permissioncontroller", uber, logix), entered = false))
+            RideScanControl.classify("com.android.permissioncontroller", uber, logix), entered = false, tick = 10, firstApp = true))
         assertEquals(ScanTickAction.READ, RideScanControl.onTick(
-            RideScanControl.classify(uber, uber, logix), entered = false))
+            RideScanControl.classify(uber, uber, logix), entered = false, tick = 10, firstApp = true))
     }
 
     @Test fun leavingTheRideAppStopsTheScanWithoutReadingOtherWindows() {
         assertEquals(ScanTickAction.USER_LEFT, RideScanControl.onTick(
-            RideScanControl.classify(logix, uber, logix), entered = true))
+            RideScanControl.classify(logix, uber, logix), entered = true, tick = 10, firstApp = true))
         assertEquals(ScanForeground.OTHER, RideScanControl.classify("com.android.launcher", uber, logix))
         assertEquals(ScanTickAction.USER_LEFT, RideScanControl.onTick(
-            RideScanControl.classify("com.android.launcher", uber, logix), entered = true))
+            RideScanControl.classify("com.android.launcher", uber, logix), entered = true, tick = 10, firstApp = true))
         assertEquals(ScanTickAction.WAIT, RideScanControl.onTick(
-            RideScanControl.classify("com.android.systemui", uber, logix), entered = true))
+            RideScanControl.classify("com.android.systemui", uber, logix), entered = true, tick = 10, firstApp = true))
+    }
+
+    @Test fun leavingWhileTheNextAppLoadsStopsTheScan() {
+        fun action(f: ScanForeground, tick: Int, first: Boolean) =
+            RideScanControl.onTick(f, entered = false, tick = tick, firstApp = first)
+        assertEquals(ScanTickAction.WAIT, action(ScanForeground.LOGIX, 1, false))
+        assertEquals(ScanTickAction.USER_LEFT, action(ScanForeground.LOGIX, 4, false))
+        assertEquals(ScanTickAction.USER_LEFT, action(ScanForeground.OTHER, 4, true))
+        assertEquals(ScanTickAction.WAIT, action(ScanForeground.OTHER_RIDE, 20, false))
+        assertEquals(ScanTickAction.WAIT, action(ScanForeground.SYSTEM, 20, false))
     }
 
     @Test fun stuckOrMissingAppGetsAnEmptyHonestMessage() {

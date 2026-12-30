@@ -15,6 +15,9 @@ object RideScanTiming {
 }
 
 object RideScanControl {
+    /** Ticks an app may take to appear before another foreground app means the user left. */
+    const val LAUNCH_GRACE_TICKS = 4
+
     private val ridePackages = setOf("com.ubercab", "com.rapido.passenger", "com.olacabs.customer")
 
     fun classify(owner: String?, targetPkg: String, logixPkg: String): ScanForeground {
@@ -29,9 +32,14 @@ object RideScanControl {
     /**
      * After the target app has been on screen, leaving it stops the scan.
      * A slow launch, leftover previous ride app, or system overlay only waits.
+     * Before it appears, another app in front stops the scan too, so the next ride app never
+     * opens over whatever the user switched to. Logix is expected in front only for the first app.
      */
-    fun onTick(foreground: ScanForeground, entered: Boolean): ScanTickAction = when {
+    fun onTick(foreground: ScanForeground, entered: Boolean, tick: Int, firstApp: Boolean): ScanTickAction = when {
         foreground == ScanForeground.TARGET -> ScanTickAction.READ
+        !entered && tick >= LAUNCH_GRACE_TICKS &&
+            (foreground == ScanForeground.OTHER || (foreground == ScanForeground.LOGIX && !firstApp)) ->
+            ScanTickAction.USER_LEFT
         !entered -> ScanTickAction.WAIT
         foreground == ScanForeground.SYSTEM -> ScanTickAction.WAIT
         else -> ScanTickAction.USER_LEFT
