@@ -14,16 +14,22 @@ import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.formatMinutesOfDay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Locale
 import java.util.UUID
 
 data class SpeechUiState(
     val isListening: Boolean = false,
     val isSpeaking: Boolean = false,
+    val isTranscribing: Boolean = false,
     val partialText: String = "",
     val errorMessage: String? = null
 )
@@ -39,11 +45,52 @@ class SpeechController(context: Context) {
     private var activeCallback: ((String) -> Unit)? = null
     private var activeLanguage: AppLanguage = AppLanguage.EN
     private var released: Boolean = false
+    private val scope = MainScope()
+    private val recorder = VoiceRecorder()
+    private var autoJob: Job? = null
 
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
     private var currentUtterance: String? = null
     private var pendingSpeech: Pair<String, AppLanguage>? = null
+
+    /**
+     * Records speech in any language and hands it to [transcribe], which returns null if it could not
+     * be reached and blank text if it heard no words.
+     */
+    fun startAutoLanguage(
+        language: AppLanguage,
+        transcribe: suspend (ByteArray) -> String?,
+        onFinalResult: (String) -> Unit
+    ) = runOnMain {
+        if (released) return@runOnMain
+        stopSpeakingInternal()
+        destroyRecognizerInternal()
+        activeLanguage = language
+        _state.update { it.copy(isListening = true, isTranscribing = false, partialText = "", errorMessage = null) }
+        autoJob = scope.launch {
+            val marathi = language == AppLanguage.MR
+            var text = ""
+            val error = try {
+                val audio = recorder.record()
+                _state.update { it.copy(isListening = false, isTranscribing = audio != null) }
+                val heard = if (audio == null) "" else transcribe(audio)
+                text = heard.orEmpty().trim()
+                when {
+                    heard == null -> if (marathi) "आवाज समजला नाही. पुन्हा बोला." else "Couldn't reach voice AI. Tap the mic and say it again."
+                    text.isEmpty() -> if (marathi) "आवाज ऐकू आला नाही. पुन्हा प्रयत्न करा." else "Didn't catch that. Please tap mic and try again."
+                    else -> null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (marathi) "मायक्रोफोन सुरू करता आला नाही." else "Unable to start voice input."
+            }
+            autoJob = null
+            _state.update { it.copy(isListening = false, isTranscribing = false, errorMessage = error) }
+            if (text.isNotEmpty()) onFinalResult(text)
+        }
+    }
 
     fun startListening(language: AppLanguage, voice: VoiceLanguage, onFinalResult: (String) -> Unit) =
         listen(language, voice, canRetry = true, onFinalResult)
@@ -118,6 +165,10 @@ class SpeechController(context: Context) {
 
     fun stopListening() {
         runOnMain {
+            if (autoJob != null) {
+                recorder.stop()
+                return@runOnMain
+            }
             try {
                 recognizer?.stopListening()
             } catch (_: Throwable) {
@@ -133,6 +184,7 @@ class SpeechController(context: Context) {
             _state.update {
                 it.copy(
                     isListening = false,
+                    isTranscribing = false,
                     partialText = "",
                     errorMessage = null
                 )
@@ -144,7 +196,7 @@ class SpeechController(context: Context) {
         val script = buildJourneySpeechScript(journey, language)
         runOnMain {
             if (released) return@runOnMain
-            if (activeCallback != null) {
+            if (activeCallback != null || autoJob != null) {
                 cancelListening()
             }
             val engine = tts
@@ -170,6 +222,7 @@ class SpeechController(context: Context) {
             activeCallback = null
             pendingSpeech = null
             destroyRecognizerInternal()
+            scope.cancel()
             try {
                 tts?.stop()
                 tts?.shutdown()
@@ -285,6 +338,8 @@ class SpeechController(context: Context) {
     }
 
     private fun destroyRecognizerInternal() {
+        autoJob?.cancel()
+        autoJob = null
         val previous = recognizer
         recognizer = null
         activeCallback = null

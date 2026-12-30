@@ -147,7 +147,6 @@ import com.logix.transit.domain.formatMinutesOfDay
 import java.time.LocalTime
 import java.time.ZoneId
 import com.logix.transit.map.TransitMapView
-import com.logix.transit.speech.VoiceLanguage
 import com.logix.transit.ui.theme.TransitColors
 import java.util.Locale
 import kotlin.math.abs
@@ -571,7 +570,8 @@ fun HomeScreen(vm: TransitViewModel) {
                 pickup = st.dataset?.placesById?.get(st.request.originPlaceId)?.point,
                 mapPickMode = st.pickTarget != PickTarget.NONE,
                 onMapTap = vm::onMapPicked,
-                crowdHotspots = crowdHotspots
+                crowdHotspots = crowdHotspots,
+                roadGraph = st.dataset?.roadGraph
             )
         }
 
@@ -1212,19 +1212,6 @@ private fun SearchStepSheet(
             permLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
-    val speakIn: (VoiceLanguage) -> Unit = { language ->
-        if (isListening) vm.speech.cancelListening()
-        vm.setVoiceLanguage(language)
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-            == PackageManager.PERMISSION_GRANTED
-        ) {
-            focusManager.clearFocus()
-            vm.startVoice()
-        } else {
-            permLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1409,7 +1396,11 @@ private fun SearchStepSheet(
                             onValueChange = vm::onQueryChange,
                             placeholder = {
                                 Text(
-                                    text = if (mr) "कुठे जायचे?" else "Where to?",
+                                    text = when {
+                                        speechState.isTranscribing -> s.understanding
+                                        mr -> "कुठे जायचे?"
+                                        else -> "Where to?"
+                                    },
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -1436,7 +1427,7 @@ private fun SearchStepSheet(
                                 )
                             },
                             trailingIcon = {
-                                if (st.planning) {
+                                if (st.planning || speechState.isTranscribing) {
                                     CircularProgressIndicator(
                                         color = TransitColors.Teal,
                                         strokeWidth = 2.dp,
@@ -1508,8 +1499,6 @@ private fun SearchStepSheet(
                         )
                     }
                 }
-
-                VoiceLanguageRow(label = s.speakIn, selected = st.voiceLanguage, onSelect = speakIn)
 
                 // Live listening bar (shown only while actively recording)
                 AnimatedVisibility(
@@ -1752,52 +1741,6 @@ private fun SearchStepSheet(
                         modifier = Modifier.padding(start = 52.dp),
                         thickness = 0.75.dp,
                         color = TransitColors.SurfaceSubtle
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** One tap picks the spoken language and starts the mic in it. */
-@Composable
-private fun VoiceLanguageRow(label: String, selected: VoiceLanguage, onSelect: (VoiceLanguage) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            TransitIcons.Mic,
-            contentDescription = null,
-            tint = TransitColors.Muted,
-            modifier = Modifier.padding(start = 4.dp).size(15.dp)
-        )
-        Text(text = label, style = MaterialTheme.typography.labelMedium, color = TransitColors.Muted, maxLines = 1)
-        VoiceLanguage.entries.forEach { language ->
-            val active = language == selected
-            Surface(
-                onClick = { onSelect(language) },
-                shape = RoundedCornerShape(12.dp),
-                color = if (active) TransitColors.TealTint else TransitColors.Card,
-                border = BorderStroke(1.dp, if (active) TransitColors.Teal else TransitColors.Border),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .semantics {
-                        this.selected = active
-                        contentDescription = "$label ${language.label}"
-                    }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = language.label,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                        ),
-                        color = if (active) TransitColors.Teal else TransitColors.Obsidian,
-                        maxLines = 1
                     )
                 }
             }
@@ -2131,7 +2074,7 @@ private fun VoiceListeningBanner(
                     color = TransitColors.Dest
                 )
                 Text(
-                    text = partialText.ifBlank { "…" },
+                    text = partialText.ifBlank { s.speakAnyLanguage },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = TransitColors.Obsidian,
                     maxLines = 2,
@@ -2503,6 +2446,27 @@ private fun OptionsStepSheet(
                     ) { Text(s.useCurrentLocation) }
                 }
             }
+            // Says what the red streets on the map mean.
+            if (st.crowdHotspots.isNotEmpty()) {
+                item(key = "event_notice", contentType = "event_notice") {
+                    val event = st.crowdHotspots.first().evidence
+                    val name = if (mr) event.titleMr.ifBlank { event.title } else event.title
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(Modifier.size(width = 18.dp, height = 5.dp).clip(CircleShape).background(TransitColors.Dest))
+                        Text(
+                            text = "${if (mr) "अपेक्षित गर्दी" else "Expected crowds"} · $name · ${req.travelDate}",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TransitColors.Obsidian,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
             if (originPlace != null && destPlace != null && originPlace.id != destPlace.id &&
                 TransitMode.AUTO_RICKSHAW in req.allowedModes) {
                 item(key = "ride_apps") {
@@ -2592,15 +2556,6 @@ private fun OptionsStepSheet(
                     onPickVehicle = onPickVehicle,
                     onStart = vm::selectOwnVehicleAndStart
                 )
-            }
-
-            if (st.crowdHotspots.isNotEmpty()) {
-                item(key = "event_notice") {
-                    val event = st.crowdHotspots.first().evidence
-                    val name = if (mr) event.titleMr.ifBlank { event.title } else event.title
-                    Text("${req.travelDate} · $name · " + (if (mr) "गर्दीची शक्यता" else "Possible crowds"),
-                        color = TransitColors.TealDark, style = MaterialTheme.typography.bodySmall)
-                }
             }
 
             st.fallbackText?.let { msg ->
@@ -2834,8 +2789,8 @@ private fun OptionsStepSheet(
             // Quiet honest prototype footnote
             item(key = "prototype_footnote", contentType = "footnote") {
                 Text(
-                    text = if (mr) "नमुना अंदाज — बस क्रमांक व वेळा प्रवासापूर्वी तपासा. पिवळे बिंदू कार्यक्रमाची ठिकाणे दाखवतात."
-                    else "Prototype estimates — confirm bus numbers & times locally. Amber markers mark event hotspots.",
+                    text = if (mr) "नमुना अंदाज — बस क्रमांक व वेळा प्रवासापूर्वी तपासा. लाल रस्ते कार्यक्रमामुळे अपेक्षित गर्दी दाखवतात, थेट वाहतूक नाही."
+                    else "Prototype estimates — confirm bus numbers & times locally. Red roads show expected event crowds, not live traffic.",
                     style = MaterialTheme.typography.bodySmall.copy(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Normal

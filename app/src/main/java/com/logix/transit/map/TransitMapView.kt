@@ -1,5 +1,6 @@
 package com.logix.transit.map
 
+import android.animation.ValueAnimator
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.Color as AColor
@@ -19,6 +20,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.logix.transit.domain.CrowdHotspot
+import com.logix.transit.domain.CrowdRoads
+import com.logix.transit.domain.RoadGraph
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.LatLon
@@ -33,10 +36,12 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.HeatmapLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.TransitionOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.RasterSource
 import org.maplibre.android.style.sources.TileSet
@@ -44,6 +49,9 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 private const val SATELLITE_TILE_URL =
@@ -58,7 +66,12 @@ private const val SRC_BUS = "logix-bus-src"
 private const val SRC_WALK = "logix-walk-src"
 private const val SRC_AUTO = "logix-auto-src"
 private const val SRC_STOPS = "logix-stops-src"
-private const val SRC_CROWD = "logix-crowd-evidence-src"
+private const val SRC_CROWD_ROADS = "logix-crowd-roads-src"
+private const val SRC_CROWD_GLOW = "logix-crowd-glow-src"
+private const val LAYER_CROWD_GLOW = "logix-crowd-glow"
+private const val LAYER_CROWD_ROADS = "logix-crowd-roads"
+private const val CROWD_PULSE_MS = 1100L
+private const val TILT_3D = 48.0
 
 private fun routeWidth(min: Float, max: Float) = Expression.interpolate(
     Expression.exponential(1.4f), Expression.zoom(),
@@ -87,6 +100,7 @@ fun TransitMapView(
     mapPickMode: Boolean,
     onMapTap: (LatLon) -> Unit,
     crowdHotspots: List<CrowdHotspot> = emptyList(),
+    roadGraph: RoadGraph? = null,
     isSatelliteEnabled: Boolean = false,
     pickup: LatLon? = null
 ) {
@@ -186,11 +200,32 @@ fun TransitMapView(
         updateOverlays(s, journeys, selectedJourney, pickup)
     }
 
-    LaunchedEffect(style, crowdHotspots) {
-        val features = crowdHotspots.map { h ->
-            Feature.fromGeometry(Point.fromLngLat(h.point.lon, h.point.lat))
+    // Streets around a forecast event turn yellow to red, with a slow pulse while they are shown.
+    LaunchedEffect(style, crowdHotspots, roadGraph) {
+        val s = style ?: return@LaunchedEffect
+        val (roads, glow) = withContext(Dispatchers.Default) {
+            val pieces = CrowdRoads.around(crowdHotspots, roadGraph)
+            val lines = pieces.map { r ->
+                Feature.fromGeometry(LineString.fromLngLats(listOf(
+                    Point.fromLngLat(r.from.lon, r.from.lat), Point.fromLngLat(r.to.lon, r.to.lat)
+                ))).also { it.addNumberProperty("heat", r.heat) }
+            }
+            val points = pieces.map { r ->
+                Feature.fromGeometry(Point.fromLngLat(r.from.lon, r.from.lat)).also { it.addNumberProperty("heat", r.heat) }
+            }
+            fc(lines) to fc(points)
         }
-        style?.getSourceAs<GeoJsonSource>(SRC_CROWD)?.setGeoJson(fc(features))
+        s.getSourceAs<GeoJsonSource>(SRC_CROWD_ROADS)?.setGeoJson(roads)
+        s.getSourceAs<GeoJsonSource>(SRC_CROWD_GLOW)?.setGeoJson(glow)
+        if (roads.features().isNullOrEmpty() || !ValueAnimator.areAnimatorsEnabled()) return@LaunchedEffect
+        var bright = true
+        while (true) {
+            delay(CROWD_PULSE_MS)
+            if (isDisposed.get()) return@LaunchedEffect
+            bright = !bright
+            s.getLayerAs<HeatmapLayer>(LAYER_CROWD_GLOW)?.setProperties(
+                PropertyFactory.heatmapOpacity(if (bright) 0.75f else 0.4f))
+        }
     }
 
     // 2D / 3D toggle.
@@ -207,12 +242,16 @@ fun TransitMapView(
                 PropertyFactory.fillExtrusionColor(AColor.parseColor("#CBD5D1")),
                 PropertyFactory.fillExtrusionOpacity(0.75f)
             )
-            val cur = m.cameraPosition
-            m.animateCamera(
-                CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder(cur).tilt(48.0).zoom(maxOf(cur.zoom, 15.0)).build()
-                ), 600
-            )
+            // The recenter effect frames the first view; only an explicit toggle moves the camera here.
+            if (wasInitialized) {
+                val cur = m.cameraPosition
+                val zoom = if (selectedJourney == null) maxOf(cur.zoom, 15.0) else cur.zoom
+                m.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder(cur).tilt(TILT_3D).zoom(zoom).build()
+                    ), 600
+                )
+            }
         } else {
             layer?.setProperties(PropertyFactory.visibility(Property.NONE))
             if (wasInitialized && m.cameraPosition.tilt > 0.5) {
@@ -231,12 +270,6 @@ fun TransitMapView(
             PropertyFactory.visibility(if (isSatelliteEnabled) Property.VISIBLE else Property.NONE)
         )
         if (isSatelliteEnabled) {
-            s.getLayerAs<CircleLayer>("logix-crowd-forecast")?.setProperties(
-                PropertyFactory.circleColor("#F59E0B"),
-                PropertyFactory.circleOpacity(0.38f),
-                PropertyFactory.circleStrokeColor("#FEF08A"),
-                PropertyFactory.circleStrokeWidth(2.5f)
-            )
             s.getLayerAs<LineLayer>("logix-unsel-fill")?.setProperties(
                 PropertyFactory.lineColor("#9A9A95"), PropertyFactory.lineOpacity(0.72f))
             s.getLayerAs<LineLayer>("logix-bus-fill")?.setProperties(
@@ -246,12 +279,6 @@ fun TransitMapView(
             s.getLayerAs<LineLayer>("logix-auto")?.setProperties(
                 PropertyFactory.lineColor("#FBBF24"))
         } else {
-            s.getLayerAs<CircleLayer>("logix-crowd-forecast")?.setProperties(
-                PropertyFactory.circleColor("#D97706"),
-                PropertyFactory.circleOpacity(0.30f),
-                PropertyFactory.circleStrokeColor("#B45309"),
-                PropertyFactory.circleStrokeWidth(2f)
-            )
             s.getLayerAs<LineLayer>("logix-unsel-fill")?.setProperties(
                 PropertyFactory.lineColor("#9A9A95"), PropertyFactory.lineOpacity(0.55f))
             s.getLayerAs<LineLayer>("logix-bus-fill")?.setProperties(
@@ -268,13 +295,14 @@ fun TransitMapView(
         if (style == null) return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
         val j = selectedJourney
-        if (j != null) fitJourney(m, j)
+        val tilt = if (is3dEnabled && !isSatelliteEnabled) TILT_3D else 0.0
+        if (j != null) fitJourney(m, j, tilt)
         else if (pickup != null || recenterTrigger != 0) m.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder()
                     .target(pickup?.let { LatLng(it.lat, it.lon) } ?: DEFAULT_CENTER)
                     .zoom(if (pickup != null) 15.0 else DEFAULT_ZOOM)
-                    .tilt(if (is3dEnabled && !isSatelliteEnabled) 48.0 else 0.0).build()
+                    .tilt(tilt).build()
             ), 600
         )
     }
@@ -295,24 +323,40 @@ private fun registerOverlays(s: Style) {
             PropertyFactory.visibility(Property.NONE),
             PropertyFactory.rasterFadeDuration(250f)
         )
-        if (s.getLayer("logix-crowd-forecast") != null) {
-            s.addLayerBelow(satLayer, "logix-crowd-forecast")
+        if (s.getLayer(LAYER_CROWD_GLOW) != null) {
+            s.addLayerBelow(satLayer, LAYER_CROWD_GLOW)
         } else {
             s.addLayer(satLayer)
         }
     }
     val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
-    listOf(SRC_UNSEL, SRC_BUS, SRC_WALK, SRC_AUTO, SRC_STOPS, SRC_CROWD).forEach {
+    listOf(SRC_UNSEL, SRC_BUS, SRC_WALK, SRC_AUTO, SRC_STOPS, SRC_CROWD_ROADS, SRC_CROWD_GLOW).forEach {
         if (s.getSource(it) == null) s.addSource(GeoJsonSource(it, empty))
     }
-    // An amber marker identifies a forecast event location, not measured density or a physical radius.
-    if (s.getLayer("logix-crowd-forecast") == null) {
-        s.addLayer(CircleLayer("logix-crowd-forecast", SRC_CROWD).withProperties(
-            PropertyFactory.circleRadius(16f),
-            PropertyFactory.circleColor("#D97706"),
-            PropertyFactory.circleOpacity(0.30f),
-            PropertyFactory.circleStrokeColor("#B45309"),
-            PropertyFactory.circleStrokeWidth(2f)
+    // Forecast crowding around an event, not measured traffic. Drawn under the route so the trip stays readable.
+    if (s.getLayer(LAYER_CROWD_GLOW) == null) {
+        val heat = Expression.get("heat")
+        s.addLayer(HeatmapLayer(LAYER_CROWD_GLOW, SRC_CROWD_GLOW).withProperties(
+            PropertyFactory.heatmapWeight(heat),
+            PropertyFactory.heatmapIntensity(Expression.interpolate(Expression.linear(), Expression.zoom(),
+                Expression.stop(11, 0.5f), Expression.stop(16, 1.1f))),
+            PropertyFactory.heatmapRadius(Expression.interpolate(Expression.exponential(1.6f), Expression.zoom(),
+                Expression.stop(11, 13f), Expression.stop(16, 60f))),
+            PropertyFactory.heatmapColor(Expression.interpolate(Expression.linear(), Expression.heatmapDensity(),
+                Expression.stop(0f, Expression.rgba(250, 204, 21, 0f)),
+                Expression.stop(0.25f, Expression.rgba(250, 204, 21, 0.45f)),
+                Expression.stop(0.55f, Expression.rgba(249, 115, 22, 0.65f)),
+                Expression.stop(1f, Expression.rgba(220, 38, 38, 0.8f)))),
+            PropertyFactory.heatmapOpacity(0.75f)
+        ).apply { heatmapOpacityTransition = TransitionOptions(CROWD_PULSE_MS, 0) })
+        s.addLayer(LineLayer(LAYER_CROWD_ROADS, SRC_CROWD_ROADS).withProperties(
+            PropertyFactory.lineColor(Expression.interpolate(Expression.linear(), heat,
+                Expression.stop(0f, Expression.color(AColor.parseColor("#FACC15"))),
+                Expression.stop(0.4f, Expression.color(AColor.parseColor("#F97316"))),
+                Expression.stop(0.8f, Expression.color(AColor.parseColor("#DC2626"))))),
+            PropertyFactory.lineWidth(routeWidth(3f, 9f)),
+            PropertyFactory.lineOpacity(0.9f),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND)
         ))
     }
     val round = arrayOf(
@@ -415,7 +459,7 @@ private fun updateOverlays(s: Style, journeys: List<Journey>, selected: Journey?
     (s.getSourceAs<GeoJsonSource>(SRC_STOPS))?.setGeoJson(fc(stops))
 }
 
-private fun fitJourney(m: MapLibreMap, j: Journey) {
+private fun fitJourney(m: MapLibreMap, j: Journey, tilt: Double) {
     val pts = j.legs.flatMap { it.pathPoints }
     if (pts.isEmpty()) return
     var minLat = pts.minOf { it.lat }
@@ -429,5 +473,5 @@ private fun fitJourney(m: MapLibreMap, j: Journey) {
         .include(LatLng(minLat, minLon))
         .include(LatLng(maxLat, maxLon))
         .build()
-    m.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 72, 72, 180, 96), 600)
+    m.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 0.0, tilt, 72, 72, 180, 96), 600)
 }

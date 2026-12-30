@@ -1,6 +1,8 @@
 package com.logix.transit.ui
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.logix.transit.ai.ApiKeyStore
@@ -113,8 +115,8 @@ data class TransitUiState(
     val fallbackMessage: Boolean = false,
     val fallbackText: String? = null,
     val hasApiKey: Boolean = false,
-    val is3dEnabled: Boolean = false,
-    val mapStyleMode: MapStyleMode = MapStyleMode.STANDARD,
+    val is3dEnabled: Boolean = true,
+    val mapStyleMode: MapStyleMode = MapStyleMode.THREE_D,
     val recenterTick: Int = 0,
     val pickTarget: PickTarget = PickTarget.NONE,
     val page: AppPage = AppPage.LOGIN,
@@ -256,7 +258,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Language / key ----------
     fun setLanguage(l: AppLanguage) {
         // Hindi speakers keep Hindi voice whichever screen language they use.
-        if (_state.value.voiceLanguage != VoiceLanguage.HINDI) setVoiceLanguage(VoiceLanguage.matching(l))
+        if (_state.value.voiceLanguage != VoiceLanguage.HINDI) rememberVoiceLanguage(VoiceLanguage.matching(l))
         val ds = _state.value
         val idx = index
         _state.update {
@@ -769,7 +771,16 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     fun recenter() = _state.update { it.copy(recenterTick = it.recenterTick + 1) }
 
     // ---------- Voice ----------
-    fun setVoiceLanguage(language: VoiceLanguage) {
+    private var usePhoneRecognizer = false
+
+    private fun isOnline(): Boolean {
+        val network = getApplication<Application>().getSystemService(ConnectivityManager::class.java) ?: return false
+        return network.getNetworkCapabilities(network.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }
+
+    /** The phone's recogniser needs one language up front, so offline it reuses the last one heard. */
+    private fun rememberVoiceLanguage(language: VoiceLanguage) {
         voiceStore.save(language)
         _state.update { it.copy(voiceLanguage = language) }
     }
@@ -785,9 +796,26 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 fallbackMessage = false, fallbackText = null
             )
         }
-        speech.startListening(lang, _state.value.voiceLanguage) { text ->
+        val onText: (String) -> Unit = { text ->
             _state.update { it.copy(queryText = text) }
             submitQuery()
+        }
+        if (keyStore.hasApiKey() && isOnline() && !usePhoneRecognizer) {
+            val places = _state.value.dataset?.places.orEmpty()
+            speech.startAutoLanguage(
+                language = lang,
+                transcribe = { audio ->
+                    gemini.transcribe(audio, places).also { heard ->
+                        // If AI can't be reached, the next try uses the phone's recogniser.
+                        usePhoneRecognizer = heard == null
+                        heard?.language?.let(::rememberVoiceLanguage)
+                    }?.text
+                },
+                onFinalResult = onText
+            )
+        } else {
+            usePhoneRecognizer = false
+            speech.startListening(lang, _state.value.voiceLanguage, onText)
         }
     }
 

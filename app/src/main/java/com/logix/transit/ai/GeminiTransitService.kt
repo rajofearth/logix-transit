@@ -1,5 +1,13 @@
 package com.logix.transit.ai
 
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.coroutines.ensureActive
+import com.logix.transit.speech.VoiceLanguage
+import com.google.genai.types.Part
+import com.google.genai.types.Content
 import com.google.genai.Client
 import com.google.genai.errors.ApiException
 import com.google.genai.types.GenerateContentConfig
@@ -20,17 +28,68 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
+data class VoiceTranscript(val text: String, val language: VoiceLanguage?)
+
 class GeminiTransitService(private val apiKeyProvider: () -> String) {
     // The SDK call blocks, so a coroutine timeout alone cannot bound network waits.
-    private fun createClient(apiKey: String): Client = Client.builder()
+    private fun createClient(apiKey: String, timeoutMs: Int = 5_000): Client = Client.builder()
         .apiKey(apiKey)
         .httpOptions(
             HttpOptions.builder()
-                .timeout(5_000)
+                .timeout(timeoutMs)
                 .retryOptions(HttpRetryOptions.builder().attempts(1).build())
                 .build()
         )
         .build()
+
+    /** Speech in any mix of Hindi, Marathi and English. Null means the service could not be used. */
+    suspend fun transcribe(wav: ByteArray, places: List<Place>): VoiceTranscript? = withContext(Dispatchers.IO) {
+        val apiKey = apiKeyProvider().trim()
+        if (apiKey.isEmpty()) return@withContext null
+        val names = places.joinToString(", ") { "${it.nameEn} (${it.nameMr})" }
+        val prompt = """
+            Transcribe this trip request spoken in Chhatrapati Sambhajinagar, India. The speaker may use Hindi, Marathi, English or a mix.
+            Detect the language yourself. Write Hindi and Marathi in Devanagari and English in Latin script. Do not translate, answer or add words.
+            Local places that may be mentioned: $names.
+            Use a listed place only if it was actually spoken. If there is no clear speech, return an empty transcript.
+        """.trimIndent()
+        val content = Content.fromParts(Part.fromText(prompt), Part.fromBytes(wav, "audio/wav"))
+        val config = GenerateContentConfig.builder()
+            .responseMimeType("application/json")
+            .responseSchema(
+                Schema.builder().type(Type.Known.OBJECT).properties(
+                    mapOf(
+                        "transcript" to Schema.builder().type(Type.Known.STRING).build(),
+                        "language" to Schema.builder().type(Type.Known.STRING).description("Main language: hi, mr or en.").build()
+                    )
+                ).required(listOf("transcript", "language")).build()
+            )
+            .temperature(0f)
+            .build()
+        val client = try { createClient(apiKey, 12_000) } catch (_: Exception) { return@withContext null }
+        try {
+            for (model in MODEL_FALLBACK_CHAIN) {
+                try {
+                    val raw = client.models.generateContent(model, content, config).text() ?: continue
+                    val json = Json.parseToJsonElement(raw).jsonObject
+                    val text = json["transcript"]?.jsonPrimitive?.contentOrNull ?: continue
+                    ensureActive()
+                    return@withContext VoiceTranscript(
+                        text.trim().take(300),
+                        VoiceLanguage.fromCode(json["language"]?.jsonPrimitive?.contentOrNull)
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isAuthError(e)) break
+                    // Try next model in fallback chain
+                }
+            }
+            null
+        } finally {
+            runCatching { client.close() }
+        }
+    }
 
     suspend fun parseQuery(
         query: String,
