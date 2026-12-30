@@ -5,25 +5,34 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.logix.transit.ai.ApiKeyStore
 import com.logix.transit.ai.GeminiTransitService
+import com.logix.transit.data.AccessibilityPrefs
+import com.logix.transit.data.AccessibilityPrefsStore
 import com.logix.transit.data.PlaceIndex
+import com.logix.transit.data.RouteHistoryEntry
+import com.logix.transit.data.RouteHistoryStore
 import com.logix.transit.data.SavedTrip
 import com.logix.transit.data.SavedTripsStore
 import com.logix.transit.data.TransitRepository
+import com.logix.transit.data.UserVehicleStore
 import com.logix.transit.domain.AiExplanation
 import com.logix.transit.domain.AiParseResult
 import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.CrowdContext
 import com.logix.transit.domain.CrowdHotspot
+import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.JourneyPlanner
 import com.logix.transit.domain.JourneyRequest
 import com.logix.transit.domain.LatLon
 import com.logix.transit.domain.LocalQueryParser
 import com.logix.transit.domain.Place
 import com.logix.transit.domain.PlanResult
+import com.logix.transit.domain.RideAndFuelComparator
+import com.logix.transit.domain.RideQuoteOption
 import com.logix.transit.domain.RouteObjective
 import com.logix.transit.domain.TimeMode
 import com.logix.transit.domain.TransitDataset
 import com.logix.transit.domain.TransitMode
+import com.logix.transit.domain.UserVehicleProfile
 import com.logix.transit.speech.SpeechController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -44,6 +53,10 @@ data class TransitUiState(
     val activeTab: AppTab = AppTab.PLAN,
     val dataset: TransitDataset? = null,
     val savedTrips: List<SavedTrip> = emptyList(),
+    val routeHistory: List<RouteHistoryEntry> = emptyList(),
+    val accessibilityPrefs: AccessibilityPrefs = AccessibilityPrefs(),
+    val userVehicle: UserVehicleProfile = UserVehicleProfile(),
+    val rideComparisons: List<RideQuoteOption> = emptyList(),
     val request: JourneyRequest = JourneyRequest(),
     val queryText: String = "",
     val originText: String = "",
@@ -74,6 +87,9 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     val speech = SpeechController(app)
     private val keyStore = ApiKeyStore(app)
     private val savedTripsStore = SavedTripsStore(app)
+    private val historyStore = RouteHistoryStore(app)
+    private val accessibilityStore = AccessibilityPrefsStore(app)
+    private val vehicleStore = UserVehicleStore(app)
     private val gemini = GeminiTransitService { keyStore.getApiKey() }
 
     private var index: PlaceIndex? = null
@@ -89,16 +105,37 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         val destination: Place?
     )
 
+    private data class InitBundle(
+        val dataset: TransitDataset,
+        val hasKey: Boolean,
+        val saved: List<SavedTrip>,
+        val history: List<RouteHistoryEntry>,
+        val accessibility: AccessibilityPrefs,
+        val vehicle: UserVehicleProfile
+    )
+
     init {
         viewModelScope.launch {
-            val (ds, hasKey, saved) = withContext(Dispatchers.IO) {
-                Triple(
-                    TransitRepository.loadFromAssets(getApplication()),
-                    keyStore.hasApiKey(),
-                    savedTripsStore.getSaved()
+            val initData = withContext(Dispatchers.IO) {
+                InitBundle(
+                    dataset = TransitRepository.loadFromAssets(getApplication()),
+                    hasKey = keyStore.hasApiKey(),
+                    saved = savedTripsStore.getSaved(),
+                    history = historyStore.getHistory(),
+                    accessibility = accessibilityStore.getPrefs(),
+                    vehicle = vehicleStore.getProfile()
                 )
             }
-            _state.update { it.copy(hasApiKey = hasKey, savedTrips = saved) }
+            val ds = initData.dataset
+            _state.update {
+                it.copy(
+                    hasApiKey = initData.hasKey,
+                    savedTrips = initData.saved,
+                    routeHistory = initData.history,
+                    accessibilityPrefs = initData.accessibility,
+                    userVehicle = initData.vehicle
+                )
+            }
             val loaded = withContext(Dispatchers.Default) {
                 val idx = PlaceIndex(ds.places, ds.stops)
                 LoadedTransit(
@@ -118,7 +155,8 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 originPlaceId = o?.id, destinationPlaceId = d?.id,
                 originLabel = o?.nameEn ?: "", destinationLabel = d?.nameEn ?: "",
                 timeMinutesOfDay = 540,
-                objective = RouteObjective.CHEAPEST
+                objective = RouteObjective.CHEAPEST,
+                maxTransfers = if (initData.accessibility.preferDirectOnly) 0 else null
             )
             _state.update {
                 it.copy(
@@ -153,6 +191,59 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     fun removeSavedTrip(trip: SavedTrip) {
         val updated = savedTripsStore.remove(trip.originId, trip.destinationId)
         _state.update { it.copy(savedTrips = updated) }
+    }
+
+    fun setUserVehicle(profile: UserVehicleProfile) {
+        vehicleStore.saveProfile(profile)
+        _state.update { it.copy(userVehicle = profile) }
+        refreshRideComparisons()
+    }
+
+    fun setAccessibilityPrefs(prefs: AccessibilityPrefs) {
+        accessibilityStore.savePrefs(prefs)
+        val transferChanged = prefs.preferDirectOnly != _state.value.accessibilityPrefs.preferDirectOnly
+        _state.update {
+            it.copy(
+                accessibilityPrefs = prefs,
+                request = if (transferChanged) {
+                    it.request.copy(maxTransfers = if (prefs.preferDirectOnly) 0 else null)
+                } else it.request
+            )
+        }
+        if (transferChanged) replan()
+    }
+
+    fun openHistoryEntry(entry: RouteHistoryEntry) {
+        openSavedTrip(
+            SavedTrip(
+                entry.originId, entry.destinationId,
+                entry.originNameEn, entry.originNameMr,
+                entry.destNameEn, entry.destNameMr
+            )
+        )
+    }
+
+    fun clearRouteHistory() {
+        val cleared = historyStore.clear()
+        _state.update { it.copy(routeHistory = cleared) }
+    }
+
+    private fun refreshRideComparisons() {
+        val st = _state.value
+        val ds = st.dataset ?: return
+        val o = ds.placesById[st.request.originPlaceId] ?: return
+        val d = ds.placesById[st.request.destinationPlaceId] ?: return
+        val busJourneys = st.planResult?.journeys.orEmpty()
+            .filter { j -> j.legs.any { it is JourneyLeg.BusLeg } && !j.usesAutoEstimate }
+        val cheapestBus = busJourneys.minByOrNull { it.fareMinInr }
+        val quotes = RideAndFuelComparator.compare(
+            origin = o,
+            dest = d,
+            cheapestBusFareInr = cheapestBus?.fareMinInr,
+            cheapestBusMinutes = cheapestBus?.totalDurationMinutes,
+            vehicle = st.userVehicle
+        )
+        _state.update { it.copy(rideComparisons = quotes) }
     }
 
     fun openSavedTrip(trip: SavedTrip) {
@@ -407,6 +498,29 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
                 planResult = result, crowdHotspots = hotspots, selectedJourneyId = sel, planning = false, explanation = null,
                 detailJourneyId = it.detailJourneyId?.takeIf { d -> result.journeys.any { j -> j.id == d } }
             )
+        }
+        refreshRideComparisons()
+        val oPlace = pl.dataset.placesById[req.originPlaceId]
+        val dPlace = pl.dataset.placesById[req.destinationPlaceId]
+        val topJourney = result.journeys.firstOrNull()
+        if (oPlace != null && dPlace != null && oPlace.id != dPlace.id && topJourney != null) {
+            val fareText = if (topJourney.fareMinInr == topJourney.fareMaxInr) "₹${topJourney.fareMinInr}" else "₹${topJourney.fareMinInr}–${topJourney.fareMaxInr}"
+            val updatedHist = withContext(Dispatchers.IO) {
+                historyStore.record(
+                    RouteHistoryEntry(
+                        originId = oPlace.id,
+                        destinationId = dPlace.id,
+                        originNameEn = oPlace.nameEn,
+                        originNameMr = oPlace.nameMr,
+                        destNameEn = dPlace.nameEn,
+                        destNameMr = dPlace.nameMr,
+                        fareSummary = fareText,
+                        durationMinutes = topJourney.totalDurationMinutes,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                )
+            }
+            _state.update { it.copy(routeHistory = updatedHist) }
         }
         // Context advisories are generated locally. Do not let a model invent traffic
         // facts or countermand a local crowd preference in its recommendation.

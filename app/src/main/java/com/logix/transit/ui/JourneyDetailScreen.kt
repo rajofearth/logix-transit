@@ -78,6 +78,7 @@ import com.logix.transit.domain.CertaintyLevel
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.Place
+import com.logix.transit.domain.RideQuoteOption
 import com.logix.transit.domain.TransitDataset
 import com.logix.transit.domain.formatMinutesOfDay
 import com.logix.transit.speech.SpeechController
@@ -125,7 +126,8 @@ fun JourneyDetailScreen(
     modifier: Modifier = Modifier,
     partySize: Int = 1,
     originPlace: Place? = null,
-    destPlace: Place? = null
+    destPlace: Place? = null,
+    rideComparisons: List<RideQuoteOption> = emptyList()
 ) {
     val s = remember(language) { Strings(language) }
     val speech by speechController.state.collectAsState()
@@ -257,9 +259,16 @@ fun JourneyDetailScreen(
                 }
             }
 
+            if (rideComparisons.isNotEmpty()) {
+                item(key = "ride_comparisons") {
+                    Spacer(Modifier.height(20.dp))
+                    RideComparisonStrip(rideComparisons = rideComparisons, mr = mr)
+                }
+            }
+
             if (partners.isNotEmpty()) {
                 item(key = "booking_handoffs") {
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(if (rideComparisons.isNotEmpty()) 16.dp else 20.dp))
                     BookingHandoffsStrip(partners = partners, mr = mr)
                 }
             }
@@ -794,6 +803,135 @@ private fun ArrivalTimelineRow(
                 ),
                 color = TransitColors.Ink
             )
+        }
+    }
+}
+
+@Composable
+private fun RideComparisonStrip(
+    rideComparisons: List<RideQuoteOption>,
+    mr: Boolean
+) {
+    val context = LocalContext.current
+    val itemsToShow = remember(rideComparisons) {
+        rideComparisons.filter { it.id != "smart_city_bus" }.ifEmpty { rideComparisons }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (mr) "राईड आणि इंधन तुलना" else "Compare rides & own vehicle",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = TransitColors.Ink
+            )
+            Text(
+                text = if (mr) "अंदाजे दर" else "Est. fares",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = TransitColors.Subtle
+            )
+        }
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(itemsToShow, key = { it.id }) { quote ->
+                val rawName = localized(quote.providerNameEn, quote.providerNameMr, mr)
+                val shortName = rawName
+                    .replace(" (Est.)", "")
+                    .replace(" (अंदाजे)", "")
+                val fareText = if (quote.minFareInr == quote.maxFareInr) {
+                    "₹${quote.minFareInr}"
+                } else {
+                    "₹${quote.minFareInr}–${quote.maxFareInr}"
+                }
+                val canLaunch = !quote.packageName.isNullOrBlank() || !quote.webUrl.isNullOrBlank()
+                val dotColor = remember(quote.accentHex) { Color(quote.accentHex) }
+
+                Surface(
+                    onClick = {
+                        if (canLaunch) {
+                            BookingHandoffs.launchRideDeepLink(
+                                context = context,
+                                packageName = quote.packageName,
+                                deepLinkUri = quote.deepLinkUri,
+                                fallbackWebUrl = quote.webUrl
+                            )
+                        }
+                    },
+                    enabled = canLaunch,
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFFF5F6F8),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Column(
+                            modifier = Modifier.widthIn(max = 156.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = shortName,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TransitColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$fareText · ~${quote.etaMinutes} ${if (mr) "मि." else "min"}",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = TransitColors.TealDark,
+                                maxLines = 1
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (canLaunch) TransitColors.Ink else TransitColors.Card
+                        ) {
+                            Text(
+                                text = if (canLaunch) {
+                                    if (mr) "उघडा →" else "Open →"
+                                } else {
+                                    if (mr) "स्वतःचे" else "Own"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (canLaunch) Color.White else TransitColors.Muted,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -44,7 +44,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,12 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.Stop
 import com.logix.transit.domain.TransitDataset
 import com.logix.transit.domain.TransitRoute
 import com.logix.transit.domain.formatMinutesOfDay
 import com.logix.transit.ui.theme.TransitColors
+
+private val SoftCardBg = Color(0xFFF5F6F8)
+private val SoftDivider = Color(0xFFECEEF2)
+private val SoftSecondaryBtnBg = Color(0xFFF0F2F5)
 
 private data class BusCorridor(
     val routeNumber: String,
@@ -120,13 +124,13 @@ fun LinesScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(TransitColors.Canvas)
+            .background(TransitColors.Card)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "lines_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -134,11 +138,16 @@ fun LinesScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (mr) "शहर बस मार्ग" else "City Bus Lines",
-                            style = MaterialTheme.typography.headlineSmall,
+                            text = if (mr) "शहर बस मार्ग" else "Bus Lines",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontSize = 24.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
+                            ),
                             color = TransitColors.Ink
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(3.dp))
                         val countLabel = if (mr) {
                             "${corridors.size} प्रमुख मार्ग · छत्रपती संभाजीनगर"
                         } else {
@@ -147,30 +156,29 @@ fun LinesScreen(
                         Text(
                             text = countLabel,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TransitColors.Muted
+                            color = TransitColors.Subtle
                         )
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = TransitColors.TealTint,
-                        border = BorderStroke(1.dp, TransitColors.TealContainer)
+                        shape = RoundedCornerShape(999.dp),
+                        color = SoftCardBg
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = TransitIcons.Bus,
                                 contentDescription = null,
-                                tint = TransitColors.TealDark,
-                                modifier = Modifier.size(16.dp)
+                                tint = TransitColors.Teal,
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
                                 text = "ASCDCL",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TransitColors.TealDark
+                                color = TransitColors.Ink
                             )
                         }
                     }
@@ -188,9 +196,8 @@ fun LinesScreen(
             item(key = "lines_loading") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = TransitColors.Card,
-                    border = BorderStroke(1.dp, TransitColors.Border)
+                    shape = RoundedCornerShape(20.dp),
+                    color = SoftCardBg
                 ) {
                     Text(
                         text = if (mr) "बस मार्ग लोड होत आहेत…" else "Loading bus corridors…",
@@ -204,9 +211,8 @@ fun LinesScreen(
             item(key = "lines_empty") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = TransitColors.Card,
-                    border = BorderStroke(1.dp, TransitColors.Border)
+                    shape = RoundedCornerShape(20.dp),
+                    color = SoftCardBg
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
@@ -253,7 +259,7 @@ fun LinesScreen(
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = TransitColors.Subtle,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
             )
         }
     }
@@ -270,30 +276,27 @@ private fun CorridorFilterField(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (query.isNotEmpty()) TransitColors.Teal else TransitColors.Border
-        )
+        shape = RoundedCornerShape(16.dp),
+        color = if (query.isNotEmpty()) TransitColors.Card else SoftCardBg,
+        border = if (query.isNotEmpty()) BorderStroke(1.5.dp, TransitColors.Ink) else null
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 4.dp),
+                .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Filled.Search,
                 contentDescription = null,
-                tint = TransitColors.Subtle,
+                tint = if (query.isNotEmpty()) TransitColors.Ink else TransitColors.Subtle,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 13.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (query.isEmpty()) {
@@ -314,7 +317,7 @@ private fun CorridorFilterField(
                     onValueChange = onQueryChange,
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = TransitColors.Ink),
-                    cursorBrush = SolidColor(TransitColors.Teal),
+                    cursorBrush = SolidColor(TransitColors.Ink),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -326,12 +329,12 @@ private fun CorridorFilterField(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = if (mr) "शोध साफ करा" else "Clear filter",
-                        tint = TransitColors.Muted,
+                        tint = TransitColors.Ink,
                         modifier = Modifier.size(18.dp)
                     )
                 }
             } else {
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
             }
         }
     }
@@ -383,29 +386,26 @@ private fun CorridorCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(
-            width = if (expanded) 1.5.dp else 1.dp,
-            color = if (expanded) TransitColors.Teal else TransitColors.Border
-        )
+        shape = RoundedCornerShape(20.dp),
+        color = if (expanded) TransitColors.Card else SoftCardBg,
+        border = if (expanded) BorderStroke(1.5.dp, TransitColors.Ink) else null,
+        shadowElevation = if (expanded) 4.dp else 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 68.dp)
+                    .defaultMinSize(minHeight = 72.dp)
                     .clickable(role = Role.Button, onClick = onToggle)
                     .semantics {
                         contentDescription = "$corridorTitle, $metadataLine"
                     }
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Crisp #0F766E rectangular bus signage pill
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = TransitColors.Teal
                 ) {
                     Text(
@@ -413,7 +413,7 @@ private fun CorridorCard(
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                     )
                 }
 
@@ -423,7 +423,7 @@ private fun CorridorCard(
                 ) {
                     Text(
                         text = corridorTitle,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = TransitColors.Ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -431,22 +431,30 @@ private fun CorridorCard(
                     Text(
                         text = metadataLine,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TransitColors.Muted,
+                        color = TransitColors.Subtle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = if (expanded) {
-                        if (mr) "लपवा" else "Collapse"
-                    } else {
-                        if (mr) "थांबे पहा" else "Expand stops"
-                    },
-                    tint = TransitColors.Muted,
-                    modifier = Modifier.size(22.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(if (expanded) SoftCardBg else TransitColors.Card),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = if (expanded) {
+                            if (mr) "लपवा" else "Collapse"
+                        } else {
+                            if (mr) "थांबे पहा" else "Expand stops"
+                        },
+                        tint = TransitColors.Ink,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -457,12 +465,11 @@ private fun CorridorCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    HorizontalDivider(color = TransitColors.Border)
+                    HorizontalDivider(color = SoftDivider)
 
-                    // Quiet service window strip
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -473,14 +480,19 @@ private fun CorridorCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = TransitColors.Muted
                         )
-                        Text(
-                            text = "${formatMinutesOfDay(corridor.firstBusMinutes)} – ${formatMinutesOfDay(corridor.lastBusMinutes)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TransitColors.Subtle
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = SoftCardBg
+                        ) {
+                            Text(
+                                text = "${formatMinutesOfDay(corridor.firstBusMinutes)} – ${formatMinutesOfDay(corridor.lastBusMinutes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TransitColors.Muted,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
                     }
 
-                    // Ordered stops with crisp vertical mini-spine
                     Column(modifier = Modifier.fillMaxWidth()) {
                         corridor.orderedStops.forEachIndexed { index, stop ->
                             val isFirst = index == 0
@@ -493,7 +505,6 @@ private fun CorridorCard(
                         }
                     }
 
-                    // Two 48dp action buttons: Plan outbound / Plan return
                     val firstId = firstStop?.id ?: corridor.outbound.orderedStopIds.firstOrNull()
                     val lastId = lastStop?.id ?: corridor.outbound.orderedStopIds.lastOrNull()
                     if (!firstId.isNullOrBlank() && !lastId.isNullOrBlank() && firstId != lastId) {
@@ -506,9 +517,9 @@ private fun CorridorCard(
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = TransitColors.Teal,
+                                    containerColor = TransitColors.Ink,
                                     contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
@@ -519,7 +530,7 @@ private fun CorridorCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(5.dp))
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
@@ -527,15 +538,19 @@ private fun CorridorCard(
                                 )
                             }
 
-                            OutlinedButton(
+                            Button(
                                 onClick = { onPlanRoute(lastId, firstId) },
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.2.dp, TransitColors.Teal),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = TransitColors.TealDark
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SoftSecondaryBtnBg,
+                                    contentColor = TransitColors.Ink
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 0.dp,
+                                    pressedElevation = 0.dp
                                 ),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                             ) {
@@ -572,7 +587,6 @@ private fun StopSpineRow(
                 .fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            // Top connector segment
             if (!isFirst) {
                 Box(
                     modifier = Modifier
@@ -582,7 +596,6 @@ private fun StopSpineRow(
                         .background(TransitColors.Teal.copy(alpha = 0.35f))
                 )
             }
-            // Bottom connector segment
             if (!isLast) {
                 Box(
                     modifier = Modifier
@@ -592,7 +605,6 @@ private fun StopSpineRow(
                         .background(TransitColors.Teal.copy(alpha = 0.35f))
                 )
             }
-            // Stop node dot
             val dotColor = when {
                 isFirst -> TransitColors.Origin
                 isLast -> TransitColors.Dest

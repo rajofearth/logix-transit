@@ -211,6 +211,84 @@ object BookingHandoffs {
         }
     }
 
+    fun launchRideDeepLink(
+        context: Context,
+        packageName: String?,
+        deepLinkUri: String?,
+        fallbackWebUrl: String?
+    ): Boolean {
+        val installed = !packageName.isNullOrBlank() && isInstalled(context, packageName)
+
+        if (installed) {
+            if (!deepLinkUri.isNullOrBlank()) {
+                try {
+                    val deepLinkIntent = Intent(Intent.ACTION_VIEW, Uri.parse(deepLinkUri)).apply {
+                        setPackage(packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(deepLinkIntent)
+                    return true
+                } catch (_: Throwable) {
+                    // Fall through to app launch intent
+                }
+            }
+
+            try {
+                val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName!!)
+                if (launchIntent != null) {
+                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(launchIntent)
+                    return true
+                }
+            } catch (_: Throwable) {
+                // Fall through to web fallback
+            }
+        }
+
+        val webTarget = fallbackWebUrl?.takeIf { it.isNotBlank() }
+            ?: deepLinkUri?.takeIf { it.startsWith("https://", ignoreCase = true) }
+
+        if (!webTarget.isNullOrBlank()) {
+            try {
+                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse(webTarget)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(webIntent)
+                return true
+            } catch (_: Throwable) {
+                return false
+            }
+        }
+
+        return false
+    }
+
+    fun openPlayStore(context: Context, packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        try {
+            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(marketIntent)
+            return true
+        } catch (_: Throwable) {
+            // Fall through to Play Store web URL
+        }
+
+        return try {
+            val webIntent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://play.google.com/store/apps/details?id=$packageName")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(webIntent)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun mentionsRailwayStation(place: Place?): Boolean {
         if (place == null) return false
         val haystacks = listOf(place.id, place.nameEn, place.nameMr) + place.aliases
