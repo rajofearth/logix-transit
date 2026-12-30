@@ -40,4 +40,16 @@ class RideQuoteParserTest {
             assertTrue(it, RideQuoteParser.parse(listOf(it)).isEmpty())
         }
     }
+
+    @Test fun pickupConfirmationScreenNeverYieldsAFare() {
+        assertTrue(RideQuoteParser.parse(listOf(
+            "Confirm Location",
+            "Bike ride. Estimated fare ₹68in 3 mins.Selected.",
+            "Auto Lite ride. Estimated fare ₹146Not selected."
+        )).isEmpty())
+        assertTrue(RideQuoteParser.parse(listOf(
+            "Confirm pickup location",
+            "Uber Go", "4", "Pickup in 4 mins", "Trip time: 22 min", "₹155.00"
+        )).isEmpty())
+    }
 }

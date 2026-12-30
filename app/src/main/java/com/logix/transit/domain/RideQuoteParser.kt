@@ -45,6 +45,7 @@ object RideQuoteParser {
     )
 
     fun parse(lines: List<String>): List<ScreenFare> {
+        if (RideScanScreens.isPickupConfirmation(lines)) return emptyList()
         val rows = mutableListOf<ScreenFare>()
         var name: String? = null
         val parts = mutableListOf<String>()

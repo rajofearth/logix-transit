@@ -7,7 +7,12 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.logix.transit.MainActivity
 import com.logix.transit.domain.Place
+import com.logix.transit.domain.RideEndpointMatch
 import com.logix.transit.domain.RideQuoteParser
+import com.logix.transit.domain.RideScanControl
+import com.logix.transit.domain.RideScanScreens
+import com.logix.transit.domain.RideScanTiming
+import com.logix.transit.domain.ScanTickAction
 import com.logix.transit.domain.ScreenFare
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,13 +46,7 @@ object RideScan {
     internal fun add(result: ScanResult) = snapshot.update { it.copy(results = it.results + result) }
     internal fun finish() = snapshot.update { it.copy(active = "", running = false) }
     internal fun clear() { snapshot.value = ScanState() }
-    fun cancel() { reader?.stopScan() }
-    fun confirm(provider: String) = snapshot.update { st ->
-        if (st.running || SystemClock.elapsedRealtime() - st.startedAt >= 120000) st
-        else st.copy(results = st.results.map {
-            if (it.provider == provider && it.fares.isNotEmpty()) it.copy(verified = true, message = "Route confirmed") else it
-        })
-    }
+    fun cancel() { reader?.stopScan() ?: finish() }
 }
 
 private enum class Rider(val label: String, val pkg: String, val provider: TransitProvider) {
@@ -65,24 +64,30 @@ class RideScanService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = stopScan()
     override fun onDestroy() {
+        job?.cancel()
+        expiry?.cancel()
+        job = null
+        expiry = null
         scope.cancel()
         RideScan.bind(null)
         super.onDestroy()
     }
     internal fun stopScan() {
         job?.cancel()
+        job = null
         RideScan.finish()
     }
 
     internal fun compare(a: Place, b: Place) {
         expiry?.cancel()
         expiry = scope.launch {
-            delay(120000)
+            delay(RideScanTiming.QUOTE_LIFETIME_MS)
             stopScan()
             RideScan.clear()
         }
         job = scope.launch {
             var switched = false
+            var userLeft = false
             try {
                 for (app in Rider.entries) {
                     ensureActive()
@@ -98,10 +103,14 @@ class RideScanService : AccessibilityService() {
                         continue
                     }
                     switched = true
-                    val result = readListing(app, a, b) ?: return@launch
+                    val result = readListing(app, a, b)
+                    if (result == null) {
+                        userLeft = true
+                        break
+                    }
                     RideScan.add(result)
                 }
-                if (switched) startActivity(Intent(this@RideScanService, MainActivity::class.java)
+                if (switched && !userLeft) startActivity(Intent(this@RideScanService, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
             } catch (_: SecurityException) {
                 RideScan.add(ScanResult(RideScan.state.value.active, emptyList(), false, "Access unavailable"))
@@ -113,20 +122,20 @@ class RideScanService : AccessibilityService() {
 
     private suspend fun readListing(app: Rider, a: Place, b: Place): ScanResult? {
         var entered = false
+        var pickupConfirm = false
         var last = emptyList<ScreenFare>()
-        repeat(20) { tick ->
-            delay(450)
-            val root = rootInActiveWindow ?: return@repeat
-            val owner = root.packageName?.toString()
-            if (owner != app.pkg) {
-                // Never read another window or take focus back from a user who left.
-                if (entered) return null
-                if (tick >= 4) {
-                    if (Rider.entries.any { it.pkg == owner }) return ScanResult(app.label, emptyList(), false, "App did not open")
-                    return null
-                }
-                return@repeat
+        val logixPkg = packageName
+        repeat(RideScanTiming.TICKS_PER_APP) { tick ->
+            delay(RideScanTiming.TICK_MS)
+            val root = rootInActiveWindow
+            val owner = root?.packageName?.toString()
+            val action = RideScanControl.onTick(RideScanControl.classify(owner, app.pkg, logixPkg), entered)
+            when (action) {
+                ScanTickAction.USER_LEFT -> return null
+                ScanTickAction.WAIT -> return@repeat
+                ScanTickAction.READ -> Unit
             }
+            if (root == null) return@repeat
             entered = true
             val lines = mutableListOf<String>()
             var remaining = 350
@@ -143,25 +152,19 @@ class RideScanService : AccessibilityService() {
                 }
             }
             visit(root, 0)
+            if (RideScanScreens.isPickupConfirmation(lines)) {
+                pickupConfirm = true
+                last = emptyList()
+                return@repeat
+            }
+            pickupConfirm = false
             val fares = RideQuoteParser.parse(lines)
             if (tick >= 5 && fares.isNotEmpty() && last == fares) {
-                val verified = matchesEndpoints(lines, a, b)
+                val verified = RideEndpointMatch.verified(lines, a, b)
                 return ScanResult(app.label, fares, verified, if (verified) "Route shown" else "Check pickup and drop")
             }
             last = fares
         }
-        return ScanResult(app.label, emptyList(), false, "No readable quote")
-    }
-
-    private fun matchesEndpoints(lines: List<String>, a: Place, b: Place): Boolean {
-        fun match(place: Place, labels: List<String>): Boolean {
-            if (place.category in setOf("location", "pin")) return false
-            return lines.any { line ->
-                labels.any { prefix -> line.startsWith(prefix, true) &&
-                    line.substring(prefix.length).trim().equals(place.nameEn, true) }
-            }
-        }
-        return match(a, listOf("Pickup:", "Pick-up:", "From:")) &&
-            match(b, listOf("Drop:", "Drop-off:", "Destination:", "To:"))
+        return ScanResult(app.label, emptyList(), false, RideScanControl.emptyMessage(entered, pickupConfirm))
     }
 }
