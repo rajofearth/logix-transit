@@ -10,3 +10,7 @@ local.properties
 *.jks
 .DS_Store
 Thumbs.db
+
+# Judge site: large build output and local deploy state
+site/logix-transit.apk
+site/.vercel/
