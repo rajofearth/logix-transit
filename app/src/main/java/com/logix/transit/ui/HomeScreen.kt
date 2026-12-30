@@ -313,7 +313,8 @@ fun HomeScreen(vm: TransitViewModel) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = Color.White.copy(alpha = 0.94f),
-                                shadowElevation = 4.dp
+                                shadowElevation = 4.dp,
+                                modifier = Modifier.height(42.dp)
                             ) {
                                 Row(
                                     Modifier.padding(3.dp),
