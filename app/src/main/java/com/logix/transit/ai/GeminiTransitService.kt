@@ -238,19 +238,19 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                         .build(),
                     "headlineEn" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise English recommendation headline under 160 chars.")
+                        .description("Concise English recommendation headline (<= 70 chars), natural commuter prose without internal IDs.")
                         .build(),
                     "headlineMr" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise Marathi recommendation headline under 160 chars.")
+                        .description("Concise Marathi recommendation headline (<= 70 chars), natural commuter prose without internal IDs.")
                         .build(),
                     "tradeoffNoteEn" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise English tradeoff summary comparing calculated prototype options under 220 chars.")
+                        .description("Concise English tradeoff summary comparing calculated prototype options (<= 140 chars), natural commuter prose without internal IDs.")
                         .build(),
                     "tradeoffNoteMr" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise Marathi tradeoff summary comparing calculated prototype options under 220 chars.")
+                        .description("Concise Marathi tradeoff summary comparing calculated prototype options (<= 140 chars), natural commuter prose without internal IDs.")
                         .build()
                 )
             )
@@ -325,6 +325,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             2. Do NOT invent any bus routes, fares, times, or accessibility claims beyond the provided facts.
             3. Label bus routes and times as demo estimates, advise verifying current service with the operator or Chalo, frame any planningNotices strictly as source-backed planning notices (NOT live traffic or live crowd measurements), and never claim live traffic, live crowding, or confirmed availability.
             4. Provide concise, helpful bilingual output (English and Marathi).
+            5. NEVER write raw internal journey IDs like j_540_xxx inside headlineEn, headlineMr, tradeoffNoteEn, or tradeoffNoteMr — refer to options naturally by route number, mode, duration, or fare (keep the exact ID ONLY in recommendedJourneyId). Keep headline <= 70 chars and tradeoffNote <= 140 chars, natural commuter prose.
 
             User preferences:
             - objective: ${request.objective.name}

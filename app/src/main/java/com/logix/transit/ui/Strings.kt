@@ -120,7 +120,7 @@ class Strings(val lang: AppLanguage) {
     fun meters(n: Int) = if (mr) "$n मी" else "$n m"
     fun stopsCount(n: Int) = if (mr) "$n थांबे" else "$n stops"
     fun transferCount(n: Int) = if (mr) "$n बदल" else if (n == 1) "1 transfer" else "$n transfers"
-    fun busLabel(no: String) = if (mr) "बस $no (नमुना)" else "Bus $no (demo)"
+    fun busLabel(no: String) = if (mr) "बस $no" else "Bus $no"
     fun budgetLabel(v: Int?) = if (v == null) any else "₹$v"
     fun walkLimitLabel(v: Int?) = if (v == null) any else meters(v)
 }

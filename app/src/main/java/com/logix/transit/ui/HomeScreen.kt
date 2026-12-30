@@ -5,19 +5,28 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -54,6 +63,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +91,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
@@ -172,7 +183,16 @@ fun HomeScreen(vm: TransitViewModel) {
             .distinctBy { it.evidence.id }
     }
 
-    BackHandler(enabled = detail != null) { vm.closeDetail() }
+    BackHandler(enabled = detail != null || st.activeTab != AppTab.PLAN) {
+        if (detail != null) vm.closeDetail() else vm.selectTab(AppTab.PLAN)
+    }
+
+    val originPlace = remember(st.dataset, st.request.originPlaceId) {
+        st.dataset?.placesById?.get(st.request.originPlaceId)
+    }
+    val destPlace = remember(st.dataset, st.request.destinationPlaceId) {
+        st.dataset?.placesById?.get(st.request.destinationPlaceId)
+    }
 
     Column(
         Modifier
@@ -188,7 +208,39 @@ fun HomeScreen(vm: TransitViewModel) {
             onKey = { showKeyDialog = true }
         )
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        AnimatedContent(
+            targetState = st.activeTab,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            transitionSpec = {
+                val forward = targetState.ordinal >= initialState.ordinal
+                (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { if (forward) it / 8 else -it / 8 })
+                    .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(160)) { if (forward) -it / 10 else it / 10 })
+            },
+            label = "mainTabs"
+        ) { tab ->
+            when (tab) {
+                AppTab.LINES -> LinesScreen(
+                    dataset = st.dataset,
+                    language = lang,
+                    onPlanRoute = vm::planBetweenStops,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                AppTab.TRIPS -> TripsAndBookingScreen(
+                    savedTrips = st.savedTrips,
+                    dataset = st.dataset,
+                    language = lang,
+                    hasApiKey = st.hasApiKey,
+                    onOpenSavedTrip = vm::openSavedTrip,
+                    onRemoveSavedTrip = vm::removeSavedTrip,
+                    onOpenApiKey = { showKeyDialog = true },
+                    onLanguageChange = vm::setLanguage,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                AppTab.PLAN -> BoxWithConstraints(Modifier.fillMaxSize()) {
             val targetMapHeight = if (mapExpanded && detail == null) maxHeight * 0.35f else maxHeight * 0.22f
             val mapHeight by animateDpAsState(
                 targetValue = targetMapHeight,
@@ -343,25 +395,49 @@ fun HomeScreen(vm: TransitViewModel) {
                                 }
                             }
 
-                            detail != null -> JourneyDetailScreen(
-                                journey = detail,
-                                dataset = st.dataset,
-                                language = lang,
-                                speechController = vm.speech,
-                                onBack = vm::closeDetail
-                            )
-
-                            else -> PlannerPane(
-                                vm = vm,
-                                st = st,
-                                s = s,
-                                journeys = journeys
-                            )
+                            else -> AnimatedContent(
+                                targetState = detail,
+                                transitionSpec = {
+                                    val opening = targetState != null
+                                    (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { if (opening) it / 6 else -it / 6 })
+                                        .togetherWith(fadeOut(tween(140)))
+                                },
+                                label = "planOrDetail"
+                            ) { activeDetail ->
+                                if (activeDetail != null) {
+                                    JourneyDetailScreen(
+                                        journey = activeDetail,
+                                        dataset = st.dataset,
+                                        language = lang,
+                                        speechController = vm.speech,
+                                        onBack = vm::closeDetail,
+                                        partySize = st.request.partySize,
+                                        originPlace = originPlace,
+                                        destPlace = destPlace
+                                    )
+                                } else {
+                                    PlannerPane(
+                                        vm = vm,
+                                        st = st,
+                                        s = s,
+                                        journeys = journeys
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+            }
+        }
+
+        BottomNavBar(
+            activeTab = st.activeTab,
+            mr = lang == AppLanguage.MR,
+            savedCount = st.savedTrips.size,
+            onSelect = vm::selectTab
+        )
     }
 
     if (showKeyDialog) {
@@ -699,12 +775,17 @@ private fun PlannerPane(
 
         // 4. Compact Origin -> Destination Capsule (~74dp collapsed)
         item(key = "route_capsule") {
+            val isSaved = remember(st.savedTrips, req.originPlaceId, req.destinationPlaceId) {
+                st.savedTrips.any { it.originId == req.originPlaceId && it.destinationId == req.destinationPlaceId }
+            }
             OriginDestinationCapsule(
                 st = st,
                 s = s,
                 lang = lang,
                 editing = editingRoute,
                 hubForOrigin = hubForOrigin,
+                isSaved = isSaved,
+                onToggleSave = vm::toggleSaveCurrentTrip,
                 onTapOrigin = {
                     hubForOrigin = true
                     editingRoute = !editingRoute
@@ -907,13 +988,6 @@ private fun PlannerPane(
             }
         }
 
-        item(key = "event_coverage") {
-            Text(
-                text = if (mr) "बस मार्ग आणि वेळा नमुना अंदाज आहेत, पडताळलेले वेळापत्रक नाही. पिवळी वर्तुळे संभाव्य कार्यक्रमांची ठिकाणे दाखवतात; प्रत्यक्ष वाहतूक नाही."
-                    else "Bus routes and times are prototype estimates, not verified schedules. Amber circles mark possible event hotspots, not live traffic.",
-                color = TransitColors.Muted, fontSize = 12.sp
-            )
-        }
         // 7. Grounded Gemini Recommendation Strip (never overrides engine numbers)
         st.explanation?.let { ex ->
             item(key = "ai_explanation") {
@@ -995,6 +1069,15 @@ private fun PlannerPane(
                         if (isSelected) vm.openDetail(j.id) else vm.selectJourney(j.id)
                     },
                     onDetail = { vm.openDetail(j.id) }
+                )
+            }
+            item(key = "quiet_footer") {
+                Text(
+                    text = if (mr) "अंदाजित वेळा व भाडे · स्रोत आणि बुकिंगसाठी टप्पे पहा"
+                    else "Schedule & fare estimates · Tap Steps for sources and booking apps",
+                    color = TransitColors.Subtle,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
         } else if (plan != null && plan.noJourneyReason != NoJourneyReason.NONE) {
@@ -1186,6 +1269,8 @@ private fun OriginDestinationCapsule(
     lang: AppLanguage,
     editing: Boolean,
     hubForOrigin: Boolean,
+    isSaved: Boolean,
+    onToggleSave: () -> Unit,
     onTapOrigin: () -> Unit,
     onTapDest: () -> Unit,
     onCloseEdit: () -> Unit,
@@ -1278,6 +1363,16 @@ private fun OriginDestinationCapsule(
                             modifier = Modifier.weight(1f)
                         )
                     }
+                }
+
+                // Bookmark button (48dp)
+                IconButton(onClick = onToggleSave, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = if (isSaved) "Remove saved route" else "Save route",
+                        tint = if (isSaved) TransitColors.Teal else TransitColors.BorderStrong,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
 
                 // Swap button (48dp)
@@ -1747,17 +1842,30 @@ private fun JourneyCard(
         targetValue = if (selected) SelectedCardTint else TransitColors.Card,
         label = "cardBg"
     )
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f),
+        label = "cardScale"
+    )
 
     Surface(
         onClick = onClickCard,
-        shape = RoundedCornerShape(14.dp),
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(18.dp),
         color = cardBg,
         border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) TransitColors.Teal else TransitColors.Border
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) TransitColors.Teal else Color(0x141D1D1F)
         ),
+        shadowElevation = if (selected) 2.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .semantics(mergeDescendants = true) {
                 contentDescription = "$badgeText. $timeWindow, ${s.minutes(j.totalDurationMinutes)}. $spokenSummary. $metaLine. ${accessNote ?: s.accessConfirmed}"
                 this.selected = selected
@@ -1937,32 +2045,26 @@ private fun JourneyCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (accessNote != null) {
-                        Text(
-                            text = accessNote,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = TransitColors.Subtle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClick = onDetail)
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                        .clickable(role = Role.Button, onClick = onDetail),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (mr) "टप्पे →" else "Steps →",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TransitColors.Teal
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) TransitColors.Ink else TransitColors.SurfaceSubtle
+                    ) {
+                        Text(
+                            text = if (mr) "टप्पे →" else "Steps →",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) Color.White else TransitColors.Ink,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
                 }
             }
         }
@@ -2090,6 +2192,120 @@ private fun HonestEmptyStateCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavBar(
+    activeTab: AppTab,
+    mr: Boolean,
+    savedCount: Int,
+    onSelect: (AppTab) -> Unit
+) {
+    Surface(
+        color = TransitColors.Card,
+        shadowElevation = 6.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 1.dp, color = Color(0x141D1D1F))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                NavTabItem(
+                    label = if (mr) "नियोजन" else "Plan",
+                    icon = Icons.Default.Place,
+                    selected = activeTab == AppTab.PLAN,
+                    onClick = { onSelect(AppTab.PLAN) },
+                    modifier = Modifier.weight(1f)
+                )
+                NavTabItem(
+                    label = if (mr) "मार्ग" else "Lines",
+                    icon = TransitIcons.Bus,
+                    selected = activeTab == AppTab.LINES,
+                    onClick = { onSelect(AppTab.LINES) },
+                    modifier = Modifier.weight(1f)
+                )
+                NavTabItem(
+                    label = if (mr) {
+                        if (savedCount > 0) "बुक · $savedCount" else "बुक"
+                    } else {
+                        if (savedCount > 0) "Book · $savedCount" else "Book"
+                    },
+                    icon = Icons.Default.Star,
+                    selected = activeTab == AppTab.TRIPS,
+                    onClick = { onSelect(AppTab.TRIPS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTabItem(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) TransitColors.Ink else Color.Transparent,
+        label = "navBg"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color.White else TransitColors.Muted,
+        label = "navFg"
+    )
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f),
+        label = "navScale"
+    )
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick
+            )
+            .semantics {
+                this.selected = selected
+                contentDescription = label
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

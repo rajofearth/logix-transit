@@ -1,11 +1,19 @@
 package com.logix.transit.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,8 +27,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -41,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -48,6 +61,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,10 +71,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.logix.transit.data.BookingHandoffs
+import com.logix.transit.data.BookingPartner
 import com.logix.transit.domain.AppLanguage
 import com.logix.transit.domain.CertaintyLevel
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
+import com.logix.transit.domain.Place
 import com.logix.transit.domain.TransitDataset
 import com.logix.transit.domain.formatMinutesOfDay
 import com.logix.transit.speech.SpeechController
@@ -105,12 +122,24 @@ fun JourneyDetailScreen(
     language: AppLanguage,
     speechController: SpeechController,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    partySize: Int = 1,
+    originPlace: Place? = null,
+    destPlace: Place? = null
 ) {
     val s = remember(language) { Strings(language) }
     val speech by speechController.state.collectAsState()
     val mr = language == AppLanguage.MR
     val speaking = speech.isSpeaking
+    val speechButtonColor by animateColorAsState(
+        targetValue = if (speaking) TransitColors.Dest else TransitColors.Teal,
+        animationSpec = tween(durationMillis = 180),
+        label = "speech_button_color"
+    )
+    val partners = remember(journey.id, originPlace?.id, destPlace?.id) {
+        BookingHandoffs.forJourney(journey, originPlace, destPlace)
+    }
+    val effectivePartySize = maxOf(partySize, journey.partySize)
 
     Column(
         modifier = modifier
@@ -135,8 +164,9 @@ fun JourneyDetailScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
+                        val groupTag = if (effectivePartySize > 1) " · ×$effectivePartySize" else ""
                         Text(
-                            text = "${s.minutes(journey.totalDurationMinutes)} · ${compactFare(journey)}",
+                            text = "${s.minutes(journey.totalDurationMinutes)} · ${compactFare(journey)}$groupTag",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
@@ -165,7 +195,7 @@ fun JourneyDetailScreen(
                         },
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (speaking) TransitColors.Dest else TransitColors.Teal,
+                            containerColor = speechButtonColor,
                             contentColor = Color.White
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -227,8 +257,15 @@ fun JourneyDetailScreen(
                 }
             }
 
+            if (partners.isNotEmpty()) {
+                item(key = "booking_handoffs") {
+                    Spacer(Modifier.height(20.dp))
+                    BookingHandoffsStrip(partners = partners, mr = mr)
+                }
+            }
+
             item(key = "trust_footer") {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
                 TrustFooterCard(journey = journey, dataset = dataset, s = s, mr = mr)
                 Spacer(Modifier.height(24.dp))
             }
@@ -506,7 +543,11 @@ private fun BusTimelineRow(
                     ChevronGlyph(expanded = expanded, color = TransitColors.Teal)
                 }
 
-                AnimatedVisibility(visible = expanded) {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                    exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140))
+                ) {
                     Column(
                         modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -568,23 +609,23 @@ private fun BusTimelineRow(
 
 @Composable
 private fun ChevronGlyph(expanded: Boolean, color: Color) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "chevron_rotation"
+    )
     Canvas(
         modifier = Modifier
             .size(12.dp)
+            .rotate(rotation)
             .clearAndSetSemantics {}
     ) {
         val w = size.width
         val h = size.height
         val path = Path().apply {
-            if (expanded) {
-                moveTo(w * 0.18f, h * 0.66f)
-                lineTo(w * 0.50f, h * 0.34f)
-                lineTo(w * 0.82f, h * 0.66f)
-            } else {
-                moveTo(w * 0.18f, h * 0.36f)
-                lineTo(w * 0.50f, h * 0.68f)
-                lineTo(w * 0.82f, h * 0.36f)
-            }
+            moveTo(w * 0.18f, h * 0.36f)
+            lineTo(w * 0.50f, h * 0.68f)
+            lineTo(w * 0.82f, h * 0.36f)
         }
         drawPath(
             path = path,
@@ -758,97 +799,236 @@ private fun ArrivalTimelineRow(
 }
 
 @Composable
+private fun BookingHandoffsStrip(
+    partners: List<BookingPartner>,
+    mr: Boolean
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = if (mr) "पुढे सुरू ठेवा" else "Continue in apps",
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            ),
+            color = TransitColors.Ink
+        )
+
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(partners, key = { it.id }) { partner ->
+                val installed = remember(partner.packageName) {
+                    BookingHandoffs.isInstalled(context, partner.packageName)
+                }
+                val name = localized(partner.nameEn, partner.nameMr, mr)
+                val subtitle = localized(partner.subtitleEn, partner.subtitleMr, mr)
+                val actionLabel = if (installed) {
+                    if (mr) "अॅप उघडा" else "Open app"
+                } else {
+                    if (mr) "उघडा" else "Open"
+                }
+
+                Surface(
+                    onClick = { BookingHandoffs.launch(context, partner) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = TransitColors.Card,
+                    border = BorderStroke(1.dp, TransitColors.Border),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color(partner.accentHex))
+                        )
+                        Column(
+                            modifier = Modifier.widthIn(max = 176.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TransitColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Normal
+                                    ),
+                                    color = TransitColors.Muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (installed) TransitColors.TealTint else TransitColors.SurfaceSubtle
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (installed) TransitColors.TealDark else TransitColors.Muted,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TrustFooterCard(
     journey: Journey,
     dataset: TransitDataset?,
     s: Strings,
     mr: Boolean
 ) {
+    var trustExpanded by remember { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = TransitColors.Card,
         border = BorderStroke(1.dp, TransitColors.Border),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Text(
-                text = s.trustTitle,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = TransitColors.Ink
-            )
-            Text(
-                text = if (mr) journey.accessibilityNoteMr else journey.accessibilityNoteEn,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = TransitColors.Ink
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 3.dp),
-                thickness = 1.dp,
-                color = TransitColors.Border.copy(alpha = 0.7f)
-            )
-            dataset?.let {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(role = Role.Button) { trustExpanded = !trustExpanded }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
-                    text = "${s.datasetDate}: ${it.generatedDate} (v${it.datasetVersion})",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        fontFeatureSettings = "tnum"
+                    text = if (trustExpanded) {
+                        s.trustTitle
+                    } else if (mr) {
+                        "अंदाज आणि स्रोत · तपशीलासाठी टॅप करा"
+                    } else {
+                        "Estimates & sources · Tap for details"
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.sp,
+                        fontWeight = if (trustExpanded) FontWeight.Bold else FontWeight.SemiBold
                     ),
-                    color = TransitColors.Muted
+                    color = if (trustExpanded) TransitColors.Ink else TransitColors.Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                ChevronGlyph(expanded = trustExpanded, color = TransitColors.Muted)
             }
-            Text(
-                text = "${if (mr) "सर्वात जुनी स्रोत तारीख" else "Oldest source date"}: ${journey.oldestVerifiedDate}",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = TransitColors.Muted
-            )
-            Text(
-                text = "${s.source}: ${journey.dataSourcesSummary}",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = TransitColors.Muted
-            )
-            Text(
-                text = s.trustOsm,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = TransitColors.Muted
-            )
-            Text(
-                text = s.trustNoLive,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Normal
-                ),
-                color = TransitColors.Muted
-            )
-            Text(
-                text = "${s.helpline}: ${s.helplineNumber}",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = TransitColors.Teal,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+
+            AnimatedVisibility(
+                visible = trustExpanded,
+                enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180)),
+                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(140))
+            ) {
+                Column(
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(bottom = 5.dp),
+                        thickness = 1.dp,
+                        color = TransitColors.Border.copy(alpha = 0.7f)
+                    )
+                    Text(
+                        text = if (mr) journey.accessibilityNoteMr else journey.accessibilityNoteEn,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = TransitColors.Ink
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 3.dp),
+                        thickness = 1.dp,
+                        color = TransitColors.Border.copy(alpha = 0.7f)
+                    )
+                    dataset?.let {
+                        Text(
+                            text = "${s.datasetDate}: ${it.generatedDate} (v${it.datasetVersion})",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = TransitColors.Muted
+                        )
+                    }
+                    Text(
+                        text = "${if (mr) "सर्वात जुनी स्रोत तारीख" else "Oldest source date"}: ${journey.oldestVerifiedDate}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = TransitColors.Muted
+                    )
+                    Text(
+                        text = "${s.source}: ${journey.dataSourcesSummary}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = TransitColors.Muted
+                    )
+                    Text(
+                        text = s.trustOsm,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = TransitColors.Muted
+                    )
+                    Text(
+                        text = s.trustNoLive,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = TransitColors.Muted
+                    )
+                    Text(
+                        text = "${s.helpline}: ${s.helplineNumber}",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = TransitColors.Teal,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
         }
     }
 }

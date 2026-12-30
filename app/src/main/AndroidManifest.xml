@@ -12,6 +12,14 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <package android:name="app.zophop" />
+        <package android:name="cris.org.in.prs.ima" />
+        <package android:name="org.cris.aikyam" />
+        <package android:name="com.itms_consumer.msrtc.msrtc" />
+        <package android:name="com.olacabs.customer" />
+        <package android:name="com.ubercab" />
+        <package android:name="com.rapido.passenger" />
+        <package android:name="com.google.android.apps.maps" />
     </queries>
 
     <application

@@ -32,6 +32,9 @@ object GeminiSchemaValidator {
     private const val MIN_TRANSFERS = 0
     private const val MAX_TRANSFERS = 3
     private const val MAX_EXPLANATION_LEN = 260
+    private val RAW_JOURNEY_ID_REGEX = Regex("""\(\s*j_\d+_[0-9a-fA-F]+\s*\)|\bj_\d+_[0-9a-fA-F]+\b""")
+    private val MULTI_SPACE_REGEX = Regex("""\s{2,}""")
+    private val SPACE_BEFORE_PUNCT_REGEX = Regex("""\s+([,.;:!?])""")
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -245,10 +248,18 @@ object GeminiSchemaValidator {
         val recommendedId = readRequiredText(obj, "recommendedJourneyId", 120) ?: return null
         if (recommendedId !in validIds) return null
 
-        val headlineEn = readRequiredText(obj, "headlineEn", MAX_EXPLANATION_LEN) ?: return null
-        val headlineMr = readRequiredText(obj, "headlineMr", MAX_EXPLANATION_LEN) ?: return null
-        val tradeoffNoteEn = readRequiredText(obj, "tradeoffNoteEn", MAX_EXPLANATION_LEN) ?: return null
-        val tradeoffNoteMr = readRequiredText(obj, "tradeoffNoteMr", MAX_EXPLANATION_LEN) ?: return null
+        val headlineEn = readRequiredText(obj, "headlineEn", MAX_EXPLANATION_LEN)
+            ?.let(::sanitizeExplanationText)
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        val headlineMr = readRequiredText(obj, "headlineMr", MAX_EXPLANATION_LEN)
+            ?.let(::sanitizeExplanationText)
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        val tradeoffNoteEn = readRequiredText(obj, "tradeoffNoteEn", MAX_EXPLANATION_LEN)
+            ?.let(::sanitizeExplanationText)
+            ?.takeIf { it.isNotEmpty() } ?: return null
+        val tradeoffNoteMr = readRequiredText(obj, "tradeoffNoteMr", MAX_EXPLANATION_LEN)
+            ?.let(::sanitizeExplanationText)
+            ?.takeIf { it.isNotEmpty() } ?: return null
 
         return AiExplanation(
             recommendedJourneyId = recommendedId,
@@ -259,6 +270,12 @@ object GeminiSchemaValidator {
             modelUsed = modelUsed
         )
     }
+
+    internal fun sanitizeExplanationText(text: String): String =
+        text.replace(RAW_JOURNEY_ID_REGEX, "")
+            .replace(MULTI_SPACE_REGEX, " ")
+            .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
+            .trim()
 
     private fun parseJsonObject(raw: String): JsonObject? {
         val cleaned = stripCodeFences(raw)

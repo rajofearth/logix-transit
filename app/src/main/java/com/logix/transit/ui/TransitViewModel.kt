@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.logix.transit.ai.ApiKeyStore
 import com.logix.transit.ai.GeminiTransitService
 import com.logix.transit.data.PlaceIndex
+import com.logix.transit.data.SavedTrip
+import com.logix.transit.data.SavedTripsStore
 import com.logix.transit.data.TransitRepository
 import com.logix.transit.domain.AiExplanation
 import com.logix.transit.domain.AiParseResult
@@ -34,10 +36,14 @@ import kotlinx.coroutines.withContext
 
 enum class PickTarget { NONE, ORIGIN, DESTINATION }
 
+enum class AppTab { PLAN, LINES, TRIPS }
+
 data class TransitUiState(
     val loading: Boolean = true,
     val planning: Boolean = false,
+    val activeTab: AppTab = AppTab.PLAN,
     val dataset: TransitDataset? = null,
+    val savedTrips: List<SavedTrip> = emptyList(),
     val request: JourneyRequest = JourneyRequest(),
     val queryText: String = "",
     val originText: String = "",
@@ -67,6 +73,7 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
 
     val speech = SpeechController(app)
     private val keyStore = ApiKeyStore(app)
+    private val savedTripsStore = SavedTripsStore(app)
     private val gemini = GeminiTransitService { keyStore.getApiKey() }
 
     private var index: PlaceIndex? = null
@@ -84,10 +91,14 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val (ds, hasKey) = withContext(Dispatchers.IO) {
-                TransitRepository.loadFromAssets(getApplication()) to keyStore.hasApiKey()
+            val (ds, hasKey, saved) = withContext(Dispatchers.IO) {
+                Triple(
+                    TransitRepository.loadFromAssets(getApplication()),
+                    keyStore.hasApiKey(),
+                    savedTripsStore.getSaved()
+                )
             }
-            _state.update { it.copy(hasApiKey = hasKey) }
+            _state.update { it.copy(hasApiKey = hasKey, savedTrips = saved) }
             val loaded = withContext(Dispatchers.Default) {
                 val idx = PlaceIndex(ds.places, ds.stops)
                 LoadedTransit(
@@ -121,6 +132,70 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val lang get() = _state.value.request.language
+
+    // ---------- Tabs & saved trips ----------
+    fun selectTab(tab: AppTab) {
+        if (tab != AppTab.PLAN) speech.stopSpeaking()
+        _state.update { it.copy(activeTab = tab, detailJourneyId = if (tab != AppTab.PLAN) null else it.detailJourneyId) }
+    }
+
+    fun toggleSaveCurrentTrip() {
+        val st = _state.value
+        val o = index?.findById(st.request.originPlaceId) ?: return
+        val d = index?.findById(st.request.destinationPlaceId) ?: return
+        if (o.id == d.id) return
+        val updated = savedTripsStore.toggle(
+            SavedTrip(o.id, d.id, o.nameEn, o.nameMr, d.nameEn, d.nameMr)
+        )
+        _state.update { it.copy(savedTrips = updated) }
+    }
+
+    fun removeSavedTrip(trip: SavedTrip) {
+        val updated = savedTripsStore.remove(trip.originId, trip.destinationId)
+        _state.update { it.copy(savedTrips = updated) }
+    }
+
+    fun openSavedTrip(trip: SavedTrip) {
+        val o = index?.findById(trip.originId) ?: return
+        val d = index?.findById(trip.destinationId) ?: return
+        val l = _state.value.request.language
+        _state.update {
+            it.copy(
+                activeTab = AppTab.PLAN,
+                detailJourneyId = null,
+                request = it.request.copy(
+                    originPlaceId = o.id, destinationPlaceId = d.id,
+                    originLabel = o.nameEn, destinationLabel = d.nameEn
+                ),
+                originText = o.displayName(l),
+                destinationText = d.displayName(l)
+            )
+        }
+        replan()
+    }
+
+    fun planBetweenStops(fromStopId: String, toStopId: String) {
+        val ds = _state.value.dataset ?: return
+        val idx = index ?: return
+        val fromStop = ds.stopsById[fromStopId] ?: return
+        val toStop = ds.stopsById[toStopId] ?: return
+        val o = ds.places.firstOrNull { fromStopId in it.nearestStopIds } ?: idx.nearestPlace(fromStop.point) ?: return
+        val d = ds.places.firstOrNull { toStopId in it.nearestStopIds } ?: idx.nearestPlace(toStop.point) ?: return
+        val l = _state.value.request.language
+        _state.update {
+            it.copy(
+                activeTab = AppTab.PLAN,
+                detailJourneyId = null,
+                request = it.request.copy(
+                    originPlaceId = o.id, destinationPlaceId = d.id,
+                    originLabel = o.nameEn, destinationLabel = d.nameEn
+                ),
+                originText = o.displayName(l),
+                destinationText = d.displayName(l)
+            )
+        }
+        replan()
+    }
 
     // ---------- Language / key ----------
     fun setLanguage(l: AppLanguage) {
