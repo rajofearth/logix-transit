@@ -95,7 +95,7 @@ fun RideQuotePanel(
         if (allFares) list else list.groupBy { it.first.provider }.values.map { rows -> rows.minBy { it.second.priceInr } }
     val hiddenFares = offers.size - shown(verified).size - shown(uncertain).size
     fun startScan() {
-        if (connected) RideScan.start(origin, destination) else disclosure = true
+        if (connected) RideScan.start(origin, destination, mr) else disclosure = true
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

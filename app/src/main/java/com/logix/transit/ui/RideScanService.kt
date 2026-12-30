@@ -36,11 +36,11 @@ object RideScan {
         available.value = service != null
         if (service == null) snapshot.value = ScanState()
     }
-    fun start(origin: Place, destination: Place) {
+    fun start(origin: Place, destination: Place, marathi: Boolean = false) {
         val service = reader ?: return
         if (snapshot.value.running || origin.point == destination.point) return
         snapshot.value = ScanState(origin, destination, running = true, startedAt = SystemClock.elapsedRealtime())
-        service.compare(origin, destination)
+        service.compare(origin, destination, marathi)
     }
     internal fun active(name: String) = snapshot.update { it.copy(active = name) }
     internal fun add(result: ScanResult) = snapshot.update { it.copy(results = it.results + result) }
@@ -60,6 +60,7 @@ class RideScanService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
     private var expiry: Job? = null
+    private val cover by lazy { RideScanCover(this) { stopAndReturn() } }
     override fun onServiceConnected() = RideScan.bind(this)
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
     override fun onInterrupt() = stopScan()
@@ -68,6 +69,7 @@ class RideScanService : AccessibilityService() {
         expiry?.cancel()
         job = null
         expiry = null
+        cover.hide()
         scope.cancel()
         RideScan.bind(null)
         super.onDestroy()
@@ -75,10 +77,19 @@ class RideScanService : AccessibilityService() {
     internal fun stopScan() {
         job?.cancel()
         job = null
+        cover.hide()
         RideScan.finish()
     }
 
-    internal fun compare(a: Place, b: Place) {
+    private fun stopAndReturn() {
+        stopScan()
+        returnToLogix()
+    }
+
+    private fun returnToLogix() = startActivity(Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+
+    internal fun compare(a: Place, b: Place, marathi: Boolean) {
         expiry?.cancel()
         expiry = scope.launch {
             delay(RideScanTiming.QUOTE_LIFETIME_MS)
@@ -89,9 +100,11 @@ class RideScanService : AccessibilityService() {
             var switched = false
             var userLeft = false
             try {
+                cover.show(marathi)
                 for (app in Rider.entries) {
                     ensureActive()
                     RideScan.active(app.label)
+                    cover.checking(app.label)
                     val opened = ExternalRideLauncher.installed(this@RideScanService, app.provider) &&
                         when (app) {
                             Rider.UBER -> ExternalRideLauncher.openUber(this@RideScanService, a, b)
@@ -110,11 +123,14 @@ class RideScanService : AccessibilityService() {
                     }
                     RideScan.add(result)
                 }
-                if (switched && !userLeft) startActivity(Intent(this@RideScanService, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                if (switched && !userLeft) {
+                    returnToLogix()
+                    delay(500) // Let Logix draw before the cover lifts.
+                }
             } catch (_: SecurityException) {
                 RideScan.add(ScanResult(RideScan.state.value.active, emptyList(), false, "Access unavailable"))
             } finally {
+                if (job == null || job === coroutineContext[Job]) cover.hide()
                 RideScan.finish()
             }
         }
@@ -128,6 +144,7 @@ class RideScanService : AccessibilityService() {
         repeat(RideScanTiming.TICKS_PER_APP) { tick ->
             delay(RideScanTiming.TICK_MS)
             val root = rootInActiveWindow
+            if (RideScanCover.isCover(root)) return@repeat
             val owner = root?.packageName?.toString()
             val action = RideScanControl.onTick(
                 RideScanControl.classify(owner, app.pkg, logixPkg), entered, tick, firstApp)
