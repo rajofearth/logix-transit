@@ -31,12 +31,11 @@ object BusOptions {
     fun from(journeys: List<Journey>): List<BusOption> = journeys
         .filter { j -> j.legs.any { it is JourneyLeg.BusLeg } }
         .groupBy { j -> j.legs.filterIsInstance<JourneyLeg.BusLeg>().map { it.routeNumber } }
-        .map { (_, same) ->
-            same.minWith(
+        .mapNotNull { (_, same) ->
+            same.sortedWith(
                 compareBy<Journey> { it.usesAutoEstimate }.thenBy { it.arriveMinutes }.thenBy { it.totalWalkMeters }
-            )
+            ).firstNotNullOfOrNull(::toOption)
         }
-        .mapNotNull(::toOption)
         .sortedWith(compareBy<BusOption> { it.arriveMinutes }.thenBy { it.departMinutes })
 
     private fun toOption(journey: Journey): BusOption? {
@@ -44,7 +43,8 @@ object BusOptions {
         val first = buses.first()
         val access = journey.legs.takeWhile { it !is JourneyLeg.BusLeg }
         val accessMinutes = access.sumOf { it.durationMinutes }
-        if (journey.departMinutes + accessMinutes > first.departMinutes) return null
+        val readyAtBoard = access.maxOfOrNull { it.arriveMinutes } ?: journey.departMinutes
+        if (readyAtBoard > first.departMinutes) return null
         return BusOption(
             journeyId = journey.id,
             routeNumbers = buses.map { it.routeNumber },
