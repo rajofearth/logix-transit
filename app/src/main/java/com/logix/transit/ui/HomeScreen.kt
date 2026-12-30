@@ -194,25 +194,14 @@ fun HomeScreen(vm: TransitViewModel) {
         st.dataset?.placesById?.get(st.request.destinationPlaceId)
     }
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
             .background(TransitColors.Card)
-            .statusBarsPadding()
     ) {
-        TopBar(
-            s = s,
-            lang = lang,
-            hasKey = st.hasApiKey,
-            onLang = vm::setLanguage,
-            onKey = { showKeyDialog = true }
-        )
-
         AnimatedContent(
             targetState = st.activeTab,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 val forward = targetState.ordinal >= initialState.ordinal
                 (fadeIn(tween(200)) + slideInHorizontally(tween(220)) { if (forward) it / 8 else -it / 8 })
@@ -221,36 +210,52 @@ fun HomeScreen(vm: TransitViewModel) {
             label = "mainTabs"
         ) { tab ->
             when (tab) {
-                AppTab.LINES -> LinesScreen(
-                    dataset = st.dataset,
-                    language = lang,
-                    onPlanRoute = vm::planBetweenStops,
-                    modifier = Modifier.fillMaxSize()
-                )
+                AppTab.LINES -> Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(TransitColors.Canvas)
+                        .statusBarsPadding()
+                        .padding(bottom = 86.dp)
+                ) {
+                    LinesScreen(
+                        dataset = st.dataset,
+                        language = lang,
+                        onPlanRoute = vm::planBetweenStops,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
-                AppTab.TRIPS -> TripsAndBookingScreen(
-                    savedTrips = st.savedTrips,
-                    dataset = st.dataset,
-                    language = lang,
-                    hasApiKey = st.hasApiKey,
-                    onOpenSavedTrip = vm::openSavedTrip,
-                    onRemoveSavedTrip = vm::removeSavedTrip,
-                    onOpenApiKey = { showKeyDialog = true },
-                    onLanguageChange = vm::setLanguage,
-                    modifier = Modifier.fillMaxSize()
-                )
+                AppTab.TRIPS -> Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(TransitColors.Canvas)
+                        .statusBarsPadding()
+                        .padding(bottom = 86.dp)
+                ) {
+                    TripsAndBookingScreen(
+                        savedTrips = st.savedTrips,
+                        dataset = st.dataset,
+                        language = lang,
+                        hasApiKey = st.hasApiKey,
+                        onOpenSavedTrip = vm::openSavedTrip,
+                        onRemoveSavedTrip = vm::removeSavedTrip,
+                        onOpenApiKey = { showKeyDialog = true },
+                        onLanguageChange = vm::setLanguage,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
                 AppTab.PLAN -> BoxWithConstraints(Modifier.fillMaxSize()) {
-            val targetMapHeight = if (mapExpanded && detail == null) maxHeight * 0.35f else maxHeight * 0.22f
+            val targetMapHeight = if (mapExpanded && detail == null) maxHeight * 0.43f else maxHeight * 0.27f
             val mapHeight by animateDpAsState(
                 targetValue = targetMapHeight,
                 animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
                 label = "mapHeight"
             )
-            val sheetOverlap = 16.dp
+            val sheetOverlap = 24.dp
 
             Box(Modifier.fillMaxSize()) {
-                // Map canvas behind the rounded sheet top edge
+                // Full-bleed edge-to-edge MapLibre canvas all the way under status bar
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -267,12 +272,94 @@ fun HomeScreen(vm: TransitViewModel) {
                         crowdHotspots = crowdHotspots
                     )
 
-                    // Floating right-edge map buttons (44dp visual inside 48dp touch target)
+                    // Floating translucent top chrome directly over full-bleed map
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.94f),
+                            shadowElevation = 4.dp
+                        ) {
+                            Row(
+                                Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(TransitColors.Teal)
+                                )
+                                Text(
+                                    text = s.appName,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TransitColors.Ink
+                                )
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp
+                            ) {
+                                Row(
+                                    Modifier.padding(3.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LangSegment(s.langEn, lang == AppLanguage.EN) { vm.setLanguage(AppLanguage.EN) }
+                                    LangSegment(s.langMr, lang == AppLanguage.MR) { vm.setLanguage(AppLanguage.MR) }
+                                }
+                            }
+                            Surface(
+                                onClick = { showKeyDialog = true },
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.94f),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .semantics {
+                                        contentDescription = if (st.hasApiKey) s.apiKeySaved else s.apiKeyMissing
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        TransitIcons.Key,
+                                        contentDescription = null,
+                                        tint = TransitColors.Ink,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Box(
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(8.dp)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (st.hasApiKey) TransitColors.Origin else TransitColors.BorderStrong)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Floating right-edge map controls (compact stack)
                     Column(
                         Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 8.dp, end = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = sheetOverlap + 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         MapButton(
                             onClick = vm::toggle3d,
@@ -294,33 +381,22 @@ fun HomeScreen(vm: TransitViewModel) {
                                 modifier = Modifier.size(20.dp)
                             )
                         }
-                        MapButton(
-                            onClick = { mapExpanded = !mapExpanded },
-                            desc = if (mapExpanded) s.collapseMap else s.expandMap
-                        ) {
-                            Icon(
-                                if (mapExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = TransitColors.Ink,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
                     }
 
                     // Active map-pick prompt
                     if (st.pickTarget != PickTarget.NONE) {
                         Surface(
-                            color = TransitColors.Teal,
-                            shape = RoundedCornerShape(10.dp),
-                            shadowElevation = 3.dp,
+                            color = TransitColors.Ink,
+                            shape = RoundedCornerShape(999.dp),
+                            shadowElevation = 4.dp,
                             modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(10.dp)
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = sheetOverlap + 12.dp)
                         ) {
                             Text(
                                 text = s.tapMapToPick,
                                 color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -328,12 +404,11 @@ fun HomeScreen(vm: TransitViewModel) {
 
                     // Compact OSM / OpenFreeMap attribution badge above sheet curve
                     Surface(
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = Color.White.copy(alpha = 0.86f),
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(0.5.dp, TransitColors.Border),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = 10.dp, bottom = sheetOverlap + 6.dp)
+                            .padding(start = 12.dp, bottom = sheetOverlap + 8.dp)
                     ) {
                         Text(
                             text = s.attribution,
@@ -345,15 +420,14 @@ fun HomeScreen(vm: TransitViewModel) {
                     }
                 }
 
-                // Sleek floating bottom sheet surface
+                // Pure white floating bottom sheet (28dp radius, zero heavy border)
                 Surface(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = mapHeight),
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                    color = TransitColors.Canvas,
-                    shadowElevation = 8.dp,
-                    border = BorderStroke(1.dp, TransitColors.Border)
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                    color = TransitColors.Card,
+                    shadowElevation = 14.dp
                 ) {
                     Column(Modifier.fillMaxSize()) {
                         // Subtle 36dp x 4dp drag handle pill (48dp touch target, tappable to toggle map size)
@@ -436,7 +510,11 @@ fun HomeScreen(vm: TransitViewModel) {
             activeTab = st.activeTab,
             mr = lang == AppLanguage.MR,
             savedCount = st.savedTrips.size,
-            onSelect = vm::selectTab
+            onSelect = vm::selectTab,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 12.dp)
         )
     }
 
@@ -813,30 +891,38 @@ private fun PlannerPane(
             )
         }
 
-        // 5. Single Sleek Control Strip (Time, Objectives, Filters)
+        // 5. Ultra-clean single control rail (Objectives + Time + Options; Date/Travellers tucked cleanly in Options!)
         item(key = "control_strip") {
-            val timePrefix = if (req.timeMode == TimeMode.DEPART_AT) {
-                if (mr) "निघणे" else "Depart"
-            } else {
-                if (mr) "पोहोचणे" else "Arrive"
-            }
-            val timeLabel = "$timePrefix ${formatMinutesOfDay(req.timeMinutesOfDay)}"
             val filtersText = if (mr) {
-                if (activeFilterCount > 0) "फिल्टर · $activeFilterCount" else "फिल्टर"
+                if (activeFilterCount > 0) "पर्याय · $activeFilterCount" else "पर्याय"
             } else {
-                if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filters"
+                if (activeFilterCount > 0) "Options · $activeFilterCount" else "Options"
             }
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Time pill
                 ControlPill(
-                    label = timeLabel,
+                    label = s.cheapest,
+                    selected = req.objective == RouteObjective.CHEAPEST,
+                    onClick = { vm.setObjective(RouteObjective.CHEAPEST) }
+                )
+                ControlPill(
+                    label = s.fastest,
+                    selected = req.objective == RouteObjective.FASTEST,
+                    onClick = { vm.setObjective(RouteObjective.FASTEST) }
+                )
+                ControlPill(
+                    label = s.leastWalk,
+                    selected = req.objective == RouteObjective.LEAST_WALKING,
+                    onClick = { vm.setObjective(RouteObjective.LEAST_WALKING) }
+                )
+                ControlPill(
+                    label = formatMinutesOfDay(req.timeMinutesOfDay),
                     selected = false,
                     accent = false,
                     desc = s.pickTime,
@@ -844,31 +930,12 @@ private fun PlannerPane(
                         Icon(
                             ClockGlyph,
                             contentDescription = null,
-                            tint = TransitColors.Teal,
-                            modifier = Modifier.size(15.dp)
+                            tint = TransitColors.Muted,
+                            modifier = Modifier.size(14.dp)
                         )
                     },
                     onClick = { showTime = true }
                 )
-
-                // 3 Objective pills (Swiss dark ink when selected)
-                ControlPill(
-                    label = s.fastest,
-                    selected = req.objective == RouteObjective.FASTEST,
-                    onClick = { vm.setObjective(RouteObjective.FASTEST) }
-                )
-                ControlPill(
-                    label = s.cheapest,
-                    selected = req.objective == RouteObjective.CHEAPEST,
-                    onClick = { vm.setObjective(RouteObjective.CHEAPEST) }
-                )
-                ControlPill(
-                    label = s.leastWalk,
-                    selected = req.objective == RouteObjective.LEAST_WALKING,
-                    onClick = { vm.setObjective(RouteObjective.LEAST_WALKING) }
-                )
-
-                // Filters pill with active count badge
                 ControlPill(
                     label = filtersText,
                     selected = showFilters || activeFilterCount > 0,
@@ -882,7 +949,7 @@ private fun PlannerPane(
                                 activeFilterCount > 0 -> TransitColors.Teal
                                 else -> TransitColors.Muted
                             },
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     },
                     onClick = { showFilters = !showFilters }
@@ -890,12 +957,7 @@ private fun PlannerPane(
             }
         }
 
-        // Group and date stay in view. Event intelligence is automatic; only travel needs are optional.
-        item(key = "trip_context") {
-            TripContextControls(request = req, vm = vm, mr = mr)
-        }
-
-        // 6. Expandable Preferences Drawer
+        // 6. Expandable Preferences Drawer (Date, Travellers, Modes, Accessibility, Budget, Walk)
         item(key = "filters_drawer") {
             AnimatedVisibility(
                 visible = showFilters,
@@ -903,15 +965,15 @@ private fun PlannerPane(
                 exit = shrinkVertically(spring(0.85f, 450f)) + fadeOut()
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = TransitColors.Card,
-                    border = BorderStroke(1.dp, TransitColors.Border),
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color(0xFFF6F7F9),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
-                        Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        TripContextControls(request = req, vm = vm, mr = mr)
                         // Modes
                         FilterSectionLabel(if (mr) "वाहन प्रकार" else "Modes")
                         FlowRow(
@@ -1072,13 +1134,7 @@ private fun PlannerPane(
                 )
             }
             item(key = "quiet_footer") {
-                Text(
-                    text = if (mr) "अंदाजित वेळा व भाडे · स्रोत आणि बुकिंगसाठी टप्पे पहा"
-                    else "Schedule & fare estimates · Tap Steps for sources and booking apps",
-                    color = TransitColors.Subtle,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+                Spacer(Modifier.height(84.dp))
             }
         } else if (plan != null && plan.noJourneyReason != NoJourneyReason.NONE) {
             item(key = "empty_state") {
@@ -1285,9 +1341,8 @@ private fun OriginDestinationCapsule(
     onSelectHub: (String) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(1.dp, TransitColors.Border),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFF3F4F6),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -1853,13 +1908,10 @@ private fun JourneyCard(
     Surface(
         onClick = onClickCard,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(18.dp),
-        color = cardBg,
-        border = BorderStroke(
-            width = if (selected) 1.5.dp else 1.dp,
-            color = if (selected) TransitColors.Teal else Color(0x141D1D1F)
-        ),
-        shadowElevation = if (selected) 2.dp else 0.dp,
+        shape = RoundedCornerShape(22.dp),
+        color = if (selected) TransitColors.Card else Color(0xFFF6F7F9),
+        border = if (selected) BorderStroke(1.5.dp, TransitColors.Ink) else null,
+        shadowElevation = if (selected) 6.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
@@ -2095,9 +2147,8 @@ private fun HonestEmptyStateCard(
     onResetFilters: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = TransitColors.Card,
-        border = BorderStroke(1.dp, TransitColors.Border),
+        shape = RoundedCornerShape(18.dp),
+        color = Color(0xFFF3F4F6),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -2201,49 +2252,47 @@ private fun BottomNavBar(
     activeTab: AppTab,
     mr: Boolean,
     savedCount: Int,
-    onSelect: (AppTab) -> Unit
+    onSelect: (AppTab) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        color = TransitColors.Card,
-        shadowElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth()
+        color = TransitColors.Ink,
+        shape = RoundedCornerShape(999.dp),
+        shadowElevation = 14.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            HorizontalDivider(thickness = 1.dp, color = Color(0x141D1D1F))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                NavTabItem(
-                    label = if (mr) "नियोजन" else "Plan",
-                    icon = Icons.Default.Place,
-                    selected = activeTab == AppTab.PLAN,
-                    onClick = { onSelect(AppTab.PLAN) },
-                    modifier = Modifier.weight(1f)
-                )
-                NavTabItem(
-                    label = if (mr) "मार्ग" else "Lines",
-                    icon = TransitIcons.Bus,
-                    selected = activeTab == AppTab.LINES,
-                    onClick = { onSelect(AppTab.LINES) },
-                    modifier = Modifier.weight(1f)
-                )
-                NavTabItem(
-                    label = if (mr) {
-                        if (savedCount > 0) "बुक · $savedCount" else "बुक"
-                    } else {
-                        if (savedCount > 0) "Book · $savedCount" else "Book"
-                    },
-                    icon = Icons.Default.Star,
-                    selected = activeTab == AppTab.TRIPS,
-                    onClick = { onSelect(AppTab.TRIPS) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavTabItem(
+                label = if (mr) "नियोजन" else "Plan",
+                icon = Icons.Default.Place,
+                selected = activeTab == AppTab.PLAN,
+                onClick = { onSelect(AppTab.PLAN) },
+                modifier = Modifier.weight(1f)
+            )
+            NavTabItem(
+                label = if (mr) "मार्ग" else "Lines",
+                icon = TransitIcons.Bus,
+                selected = activeTab == AppTab.LINES,
+                onClick = { onSelect(AppTab.LINES) },
+                modifier = Modifier.weight(1f)
+            )
+            NavTabItem(
+                label = if (mr) {
+                    if (savedCount > 0) "बुक · $savedCount" else "बुक"
+                } else {
+                    if (savedCount > 0) "Book · $savedCount" else "Book"
+                },
+                icon = Icons.Default.Star,
+                selected = activeTab == AppTab.TRIPS,
+                onClick = { onSelect(AppTab.TRIPS) },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }
@@ -2257,11 +2306,11 @@ private fun NavTabItem(
     modifier: Modifier = Modifier
 ) {
     val bg by animateColorAsState(
-        targetValue = if (selected) TransitColors.Ink else Color.Transparent,
+        targetValue = if (selected) Color.White else Color.Transparent,
         label = "navBg"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) Color.White else TransitColors.Muted,
+        targetValue = if (selected) TransitColors.Ink else Color.White.copy(alpha = 0.74f),
         label = "navFg"
     )
     val interaction = remember { MutableInteractionSource() }
