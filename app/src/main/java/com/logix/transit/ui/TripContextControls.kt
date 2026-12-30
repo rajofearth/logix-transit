@@ -4,23 +4,30 @@ import android.app.DatePickerDialog
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.logix.transit.domain.CertaintyLevel
@@ -34,52 +41,132 @@ import java.time.LocalDate
 @Composable
 internal fun TripContextControls(request: JourneyRequest, vm: TransitViewModel, mr: Boolean) {
     val context = LocalContext.current
-    val date = runCatching { LocalDate.parse(request.travelDate) }.getOrElse { CrowdContext.today() }
+    val date = remember(request.travelDate) {
+        runCatching { LocalDate.parse(request.travelDate) }.getOrElse { CrowdContext.today() }
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = TransitColors.Card,
         border = BorderStroke(1.dp, TransitColors.Border)
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 2.dp)) {
             Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(if (mr) "प्रवासी" else "Travellers", Modifier.weight(1f), color = TransitColors.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                OutlinedButton(
-                    onClick = { vm.setPartySize(request.partySize - 1) },
-                    enabled = request.partySize > 1,
-                    modifier = Modifier.sizeIn(minHeight = 48.dp).semantics { contentDescription = if (mr) "प्रवासी कमी करा" else "Remove traveller" }
-                ) { Text("−") }
-                Text(request.partySize.toString(), color = TransitColors.Ink, fontWeight = FontWeight.Bold)
-                OutlinedButton(
-                    onClick = { vm.setPartySize(request.partySize + 1) },
-                    enabled = request.partySize < 20,
-                    modifier = Modifier.sizeIn(minHeight = 48.dp).semantics { contentDescription = if (mr) "प्रवासी जोडा" else "Add traveller" }
-                ) { Text("+") }
+                // Left: compact clickable Date pill (48dp min touch height)
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button) {
+                            DatePickerDialog(context, { _, year, month, day ->
+                                vm.setTravelDate(LocalDate.of(year, month + 1, day).toString())
+                            }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                        }
+                        .semantics {
+                            contentDescription = "${if (mr) "प्रवासाची तारीख" else "Travel date"}: $date"
+                        },
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = TransitColors.SurfaceSubtle,
+                        border = BorderStroke(1.dp, TransitColors.Border)
+                    ) {
+                        Text(
+                            text = date.toString(),
+                            color = TransitColors.Ink,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                // Right: compact Travellers stepper (-, partySize, +) with 48dp min touch targets
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (mr) "प्रवासी" else "Travellers",
+                        color = TransitColors.Muted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    StepperButton(
+                        symbol = "−",
+                        enabled = request.partySize > 1,
+                        desc = if (mr) "प्रवासी कमी करा" else "Remove traveller",
+                        onClick = { vm.setPartySize(request.partySize - 1) }
+                    )
+                    Text(
+                        text = request.partySize.toString(),
+                        color = TransitColors.Ink,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                    StepperButton(
+                        symbol = "+",
+                        enabled = request.partySize < 20,
+                        desc = if (mr) "प्रवासी जोडा" else "Add traveller",
+                        onClick = { vm.setPartySize(request.partySize + 1) }
+                    )
+                }
             }
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(if (mr) "प्रवासाची तारीख" else "Travel date", Modifier.weight(1f), color = TransitColors.Ink, fontSize = 13.sp)
-                OutlinedButton(onClick = {
-                    DatePickerDialog(context, { _, year, month, day ->
-                        vm.setTravelDate(LocalDate.of(year, month + 1, day).toString())
-                    }, date.year, date.monthValue - 1, date.dayOfMonth).show()
-                }) { Text(date.toString()) }
+
+            if (request.partySize > 1) {
+                Text(
+                    text = if (mr) "भाडे मर्यादा एका प्रवाशासाठी. गटाची आसन उपलब्धता तपासा."
+                    else "Fare limits are per traveller. Group seating is not confirmed.",
+                    color = TransitColors.Muted,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
             }
-            Text(
-                if (mr) "आरोग्याविषयी माहिती देणे आवश्यक नाही. चालण्याची मर्यादा, पायरीविरहित मार्ग किंवा कमी गर्दीचे पर्याय फिल्टरमध्ये निवडा."
-                else "Health information is optional. Choose walking limits, step-free access or less crowding in Filters; no diagnosis needed.",
-                color = TransitColors.Muted, fontSize = 11.sp
-            )
-            Text(
-                if (mr) "भाडे मर्यादा एका प्रवाशासाठी. गटाची आसन उपलब्धता तपासा."
-                else "Fare limits are per traveller. Group seating is not confirmed.",
-                color = TransitColors.Muted, fontSize = 11.sp
-            )
+        }
+    }
+}
+
+@Composable
+private fun StepperButton(
+    symbol: String,
+    enabled: Boolean,
+    desc: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (enabled) TransitColors.SurfaceSubtle else TransitColors.Card,
+            border = BorderStroke(1.dp, if (enabled) TransitColors.Border else TransitColors.Border.copy(alpha = 0.5f)),
+            modifier = Modifier.size(32.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = symbol,
+                    color = if (enabled) TransitColors.Ink else TransitColors.Subtle,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -124,7 +211,9 @@ internal fun RouteContextSummary(journey: Journey, mr: Boolean, showSources: Boo
                 color = TransitColors.WarnInk, fontWeight = FontWeight.SemiBold, fontSize = 12.sp
             )
             val all = journey.crowdAdvisories
-            (if (showSources) all else all.take(2)).forEach { item ->
+            val count = minOf(all.size, if (showSources) all.size else 2)
+            for (idx in 0 until count) {
+                val item = all[idx]
                 val e = item.hotspot.evidence
                 val title = if (mr) e.titleMr.ifBlank { e.title } else e.title
                 val place = if (mr) e.placeNameMr.ifBlank { e.placeName } else e.placeName
@@ -138,18 +227,30 @@ internal fun RouteContextSummary(journey: Journey, mr: Boolean, showSources: Boo
                 Text("$title · $place · $label", color = TransitColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Text(reason, color = TransitColors.Muted, fontSize = 12.sp)
                 if (showSources) {
+                    val tz = if (mr) "भा.प्र.वे." else "IST"
                     Text(
-                        "${e.startLocal.replace('T', ' ')} – ${e.endLocal.replace('T', ' ')} IST",
+                        "${e.startLocal.replace('T', ' ')} – ${e.endLocal.replace('T', ' ')} $tz",
                         color = TransitColors.Muted, fontSize = 11.sp
                     )
-                    Text(
-                        "${e.sourceName} · ${e.checkedDate}",
-                        color = TransitColors.Teal, fontSize = 12.sp,
-                        modifier = Modifier.clickable { runCatching { uri.openUri(e.sourceUrl) } }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { runCatching { uri.openUri(e.sourceUrl) } },
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text("${e.sourceName} · ${e.checkedDate}", color = TransitColors.Teal, fontSize = 12.sp)
+                    }
                     e.historicalSourceUrl?.takeIf { it.startsWith("https://") }?.let { source ->
-                        Text(if (mr) "मागील नोंद" else "Historical evidence", color = TransitColors.Teal, fontSize = 12.sp,
-                            modifier = Modifier.clickable { runCatching { uri.openUri(source) } })
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable(role = Role.Button) { runCatching { uri.openUri(source) } },
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(if (mr) "मागील नोंद" else "Historical evidence", color = TransitColors.Teal, fontSize = 12.sp)
+                        }
                     }
                 }
             }

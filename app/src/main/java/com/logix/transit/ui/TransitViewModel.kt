@@ -74,16 +74,35 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     private var parser: LocalQueryParser? = null
     private var planJob: Job? = null
 
+    private data class LoadedTransit(
+        val index: PlaceIndex,
+        val planner: JourneyPlanner,
+        val parser: LocalQueryParser,
+        val origin: Place?,
+        val destination: Place?
+    )
+
     init {
-        _state.update { it.copy(hasApiKey = keyStore.hasApiKey()) }
         viewModelScope.launch {
-            val ds = withContext(Dispatchers.IO) { TransitRepository.loadFromAssets(getApplication()) }
-            val idx = withContext(Dispatchers.Default) { PlaceIndex(ds.places, ds.stops) }
-            index = idx
-            planner = JourneyPlanner(ds)
-            parser = LocalQueryParser(ds.places)
-            val o = idx.resolveBest("Railway Station").firstOrNull()
-            val d = idx.resolveBest("Prozone Mall").firstOrNull()
+            val (ds, hasKey) = withContext(Dispatchers.IO) {
+                TransitRepository.loadFromAssets(getApplication()) to keyStore.hasApiKey()
+            }
+            _state.update { it.copy(hasApiKey = hasKey) }
+            val loaded = withContext(Dispatchers.Default) {
+                val idx = PlaceIndex(ds.places, ds.stops)
+                LoadedTransit(
+                    index = idx,
+                    planner = JourneyPlanner(ds),
+                    parser = LocalQueryParser(ds.places),
+                    origin = idx.resolveBest("Railway Station").firstOrNull(),
+                    destination = idx.resolveBest("Prozone Mall").firstOrNull()
+                )
+            }
+            index = loaded.index
+            planner = loaded.planner
+            parser = loaded.parser
+            val o = loaded.origin
+            val d = loaded.destination
             val req = JourneyRequest(
                 originPlaceId = o?.id, destinationPlaceId = d?.id,
                 originLabel = o?.nameEn ?: "", destinationLabel = d?.nameEn ?: "",

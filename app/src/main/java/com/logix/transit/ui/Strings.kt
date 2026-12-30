@@ -30,7 +30,7 @@ class Strings(val lang: AppLanguage) {
     val departAt get() = t("Depart at", "निघण्याची वेळ")
     val arriveBy get() = t("Arrive by", "पोहोचण्याची वेळ")
     val pickTime get() = t("Choose time", "वेळ निवडा")
-    val ok get() = t("OK", "ठीक आहे")
+    val ok get() = t("Set time", "वेळ ठरवा")
     val customTime get() = t("Custom time", "इतर वेळ")
     val bus get() = t("Bus", "बस")
     val walk get() = t("Walk", "चालणे")
@@ -73,7 +73,7 @@ class Strings(val lang: AppLanguage) {
     val noJourney get() = t("No journey found", "प्रवास सापडला नाही")
     val helpline get() = t("ASCDCL helpline", "ASCDCL हेल्पलाइन")
     val helplineNumber get() = "7507953828"
-    val turnOffStepFree get() = t("Turn off Step-free filter to view unverified routes", "पडताळलेले नसलेले मार्ग पाहण्यासाठी पायऱ्यांशिवाय फिल्टर बंद करा")
+    val turnOffStepFree get() = t("Show unverified routes", "पडताळलेले नसलेले मार्ग दाखवा")
     val back get() = t("Back", "मागे")
     val journeyDetails get() = t("Journey steps", "प्रवासाचे टप्पे")
     val readAloud get() = t("Read aloud", "वाचून दाखवा")
@@ -98,16 +98,16 @@ class Strings(val lang: AppLanguage) {
     val oldestVerified get() = t("Oldest source date", "सर्वात जुनी स्रोत तारीख")
     val apiKeyTitle get() = t("Gemini API key", "Gemini API की")
     val apiKeyLabel get() = t("Google AI Studio API key", "Google AI Studio API की")
-    val apiKeyNote get() = t("Stored only on this device. Never bundled or billed. Leave blank for offline planner.", "फक्त या डिव्हाइसवर साठवली जाते. अॅपमध्ये समाविष्ट नाही, बिल नाही. ऑफलाइन नियोजकासाठी रिकामे ठेवा.")
-    val save get() = t("Save", "जतन करा")
-    val clear get() = t("Clear key", "की काढा")
+    val apiKeyNote get() = t("Saved only on this phone. Never bundled or billed. Offline planning works without a key.", "फक्त या फोनवर साठवली जाते. अॅपमध्ये समाविष्ट नाही, बिल नाही. की शिवायही ऑफलाइन नियोजन चालते.")
+    val save get() = t("Save key", "की जतन करा")
+    val clear get() = t("Remove key", "की काढा")
     val showKey get() = t("Show key", "की दाखवा")
     val hideKey get() = t("Hide key", "की लपवा")
     val close get() = t("Close", "बंद करा")
 
     val hubs: List<Pair<String, String>> get() = listOf(
         "Railway Station" to t("Railway Station", "रेल्वे स्टेशन"),
-        "CBS" to "CBS",
+        "CBS" to t("CBS", "सीबीएस"),
         "CIDCO" to t("CIDCO", "सिडको"),
         "Prozone Mall" to t("Prozone Mall", "प्रोझोन मॉल"),
         "Airport" to t("Airport", "विमानतळ"),
@@ -122,5 +122,5 @@ class Strings(val lang: AppLanguage) {
     fun transferCount(n: Int) = if (mr) "$n बदल" else if (n == 1) "1 transfer" else "$n transfers"
     fun busLabel(no: String) = if (mr) "बस $no (नमुना)" else "Bus $no (demo)"
     fun budgetLabel(v: Int?) = if (v == null) any else "₹$v"
-    fun walkLimitLabel(v: Int?) = if (v == null) any else "${v}m"
+    fun walkLimitLabel(v: Int?) = if (v == null) any else meters(v)
 }

@@ -1,6 +1,7 @@
 package com.logix.transit.ai
 
 import com.google.genai.Client
+import com.google.genai.errors.ApiException
 import com.google.genai.types.GenerateContentConfig
 import com.google.genai.types.Schema
 import com.google.genai.types.Type
@@ -11,8 +12,11 @@ import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.JourneyRequest
 import com.logix.transit.domain.Place
 import com.logix.transit.domain.formatMinutesOfDay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 class GeminiTransitService(private val apiKeyProvider: () -> String) {
 
@@ -39,7 +43,9 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             client = Client.builder().apiKey(apiKey).build()
             for (model in MODEL_FALLBACK_CHAIN) {
                 try {
-                    val response = client.models.generateContent(model, prompt, config)
+                    val response = withTimeout(10_000L) {
+                        client.models.generateContent(model, prompt, config)
+                    }
                     val text = response.text()
                     if (!text.isNullOrBlank()) {
                         val validated = GeminiSchemaValidator.validateAndBuildRequest(
@@ -53,12 +59,22 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                             return@withContext validated
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (_: TimeoutCancellationException) {
+                    // Try next model in fallback chain
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiException) {
+                    if (isAuthError(e)) break
+                    // Try next model in fallback chain
+                } catch (e: Exception) {
+                    if (isAuthError(e)) break
                     // Try next model in fallback chain
                 }
             }
             fallbackParse(cleanQuery)
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             fallbackParse(cleanQuery)
         } finally {
             try {
@@ -90,7 +106,9 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             client = Client.builder().apiKey(apiKey).build()
             for (model in MODEL_FALLBACK_CHAIN) {
                 try {
-                    val response = client.models.generateContent(model, prompt, config)
+                    val response = withTimeout(10_000L) {
+                        client.models.generateContent(model, prompt, config)
+                    }
                     val text = response.text()
                     if (!text.isNullOrBlank()) {
                         val validated = GeminiSchemaValidator.validateExplanation(
@@ -102,12 +120,22 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                             return@withContext validated
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (_: TimeoutCancellationException) {
+                    // Try next model in fallback chain
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiException) {
+                    if (isAuthError(e)) break
+                    // Try next model in fallback chain
+                } catch (e: Exception) {
+                    if (isAuthError(e)) break
                     // Try next model in fallback chain
                 }
             }
             null
-        } catch (_: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         } finally {
             try {
@@ -275,29 +303,48 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             val legSummary = j.legs.joinToString(" -> ") { leg ->
                 when (leg) {
                     is JourneyLeg.WalkLeg -> "WALK ${leg.distanceMeters}m (${leg.durationMinutes}m)"
-                    is JourneyLeg.BusLeg -> "BUS DEMO CORRIDOR ${leg.routeNumber} ${leg.boardStopNameEn} to ${leg.alightStopNameEn} (${leg.inVehicleMinutes}m, Rs ${leg.fareInr})"
+                    is JourneyLeg.BusLeg -> "BUS DEMO CORRIDOR ${leg.routeNumber} ${leg.boardStopNameEn} to ${leg.alightStopNameEn} (wait=${leg.waitMinMinutes}-${leg.waitMaxMinutes}m, ${leg.etaCertainty.name}, ride=${leg.inVehicleMinutes}m, Rs ${leg.fareInr})"
                     is JourneyLeg.AutoLeg -> "AUTO ${leg.distanceMeters}m (${leg.durationMinutes}m, Rs ${leg.estimatedFareMinInr}-${leg.estimatedFareMaxInr})"
                 }
             }
             val fareText = if (j.fareMinInr == j.fareMaxInr) "Rs ${j.fareMinInr}" else "Rs ${j.fareMinInr}-${j.fareMaxInr}"
-            "- id=${j.id} | badge=${j.badgeLabelEn} | depart=${formatMinutesOfDay(j.departMinutes)} | arrive=${formatMinutesOfDay(j.arriveMinutes)} | total=${j.totalDurationMinutes}m | walk=${j.totalWalkMeters}m | transfers=${j.transfers} | fare=$fareText | access=${j.accessibilityStatus.name} | legs=[$legSummary]"
+            val advisoriesText = if (j.crowdAdvisories.isEmpty()) {
+                "none"
+            } else {
+                j.crowdAdvisories.joinToString("; ") { adv ->
+                    val e = adv.hotspot.evidence
+                    "${e.title} (kind=${e.kind.name}, severity=${e.severity.name}, sourceName=${e.sourceName})"
+                }
+            }
+            "- id=${j.id} | badge=${j.badgeLabelEn} | depart=${formatMinutesOfDay(j.departMinutes)} | arrive=${formatMinutesOfDay(j.arriveMinutes)} | total=${j.totalDurationMinutes}m | wait=${j.totalWaitMinutes}m | walk=${j.totalWalkMeters}m | transfers=${j.transfers} | fare=$fareText | etaCertainty=${j.etaCertainty.name} | fareCertainty=${j.fareCertainty.name} | access=${j.accessibilityStatus.name} | planningNotices(source-backed, NOT live traffic/crowd measurements)=[$advisoriesText] | legs=[$legSummary]"
         }
         return """
             You are a transit assistant summarizing ONLY locally calculated prototype itinerary estimates. Current bus route numbers, stops, schedules, and actual availability are unverified.
             Rules:
             1. Choose recommendedJourneyId STRICTLY from the candidate IDs listed below.
             2. Do NOT invent any bus routes, fares, times, or accessibility claims beyond the provided facts.
-            3. Label bus routes and times as demo estimates, advise verifying current service with the operator or Chalo, and never claim live traffic or confirmed availability.
+            3. Label bus routes and times as demo estimates, advise verifying current service with the operator or Chalo, frame any planningNotices strictly as source-backed planning notices (NOT live traffic or live crowd measurements), and never claim live traffic, live crowding, or confirmed availability.
             4. Provide concise, helpful bilingual output (English and Marathi).
 
             User preferences:
             - objective: ${request.objective.name}
+            - travelDate=${request.travelDate}, partySize=${request.partySize}, preferLessCrowding=${request.preferLessCrowding}
             - maxFareInr: ${request.maxFareInr ?: "none"}, maxWalkMeters: ${request.maxWalkMeters ?: "none"}
             - wheelchairRequired: ${request.wheelchairRequired}, studentConcession: ${request.studentConcession}
 
             Calculated prototype candidate journeys:
             $journeyLines
         """.trimIndent()
+    }
+
+    private fun isAuthError(e: Throwable): Boolean {
+        if (e is ApiException && (e.code() == 401 || e.code() == 403)) {
+            return true
+        }
+        val message = e.message.orEmpty()
+        return message.contains("401") ||
+            message.contains("403") ||
+            message.contains("API_KEY_INVALID", ignoreCase = true)
     }
 
     private fun fallbackParse(query: String): AiParseResult =

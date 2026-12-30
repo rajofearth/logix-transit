@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -88,6 +87,7 @@ import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -148,19 +148,29 @@ private val HairlineColor = Color(0xFFE4E9EF)
 private val SelectedCardTint = Color(0xFFF0FAF8)
 private val HandleColor = Color(0xFFCBD2D9)
 private val OfflineDotColor = Color(0xFF98A2B3)
+private val BudgetOptions: List<Int?> = listOf(null, 10, 15, 25, 50)
+private val MaxWalkOptions: List<Int?> = listOf(null, 400, 800)
+private val PresetTimeMinutes: List<Int> = listOf(510, 540, 660, 840, 1080, 1350, 1410)
 
 @Composable
 fun HomeScreen(vm: TransitViewModel) {
     val st by vm.state.collectAsState()
-    val speechState by vm.speech.state.collectAsState()
     val lang = st.request.language
     val s = remember(lang) { Strings(lang) }
     var mapExpanded by remember { mutableStateOf(true) }
     var showKeyDialog by remember { mutableStateOf(false) }
 
     val journeys = st.planResult?.journeys ?: emptyList()
-    val selected = journeys.firstOrNull { it.id == st.selectedJourneyId }
-    val detail = journeys.firstOrNull { it.id == st.detailJourneyId }
+    val selected = remember(journeys, st.selectedJourneyId) {
+        journeys.firstOrNull { it.id == st.selectedJourneyId }
+    }
+    val detail = remember(journeys, st.detailJourneyId) {
+        journeys.firstOrNull { it.id == st.detailJourneyId }
+    }
+    val crowdHotspots = remember(st.crowdHotspots, selected) {
+        (st.crowdHotspots + selected?.crowdAdvisories.orEmpty().map { it.hotspot })
+            .distinctBy { it.evidence.id }
+    }
 
     BackHandler(enabled = detail != null) { vm.closeDetail() }
 
@@ -202,8 +212,7 @@ fun HomeScreen(vm: TransitViewModel) {
                         recenterTrigger = st.recenterTick,
                         mapPickMode = st.pickTarget != PickTarget.NONE,
                         onMapTap = vm::onMapPicked,
-                        crowdHotspots = (st.crowdHotspots + selected?.crowdAdvisories.orEmpty().map { it.hotspot })
-                            .distinctBy { it.evidence.id }
+                        crowdHotspots = crowdHotspots
                     )
 
                     // Floating right-edge map buttons (44dp visual inside 48dp touch target)
@@ -295,15 +304,17 @@ fun HomeScreen(vm: TransitViewModel) {
                     border = BorderStroke(1.dp, TransitColors.Border)
                 ) {
                     Column(Modifier.fillMaxSize()) {
-                        // Subtle 36dp x 4dp drag handle pill (tappable to toggle map size)
+                        // Subtle 36dp x 4dp drag handle pill (48dp touch target, tappable to toggle map size)
+                        val handleDesc = if (mapExpanded) s.collapseMap else s.expandMap
                         Box(
                             Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clickable(
                                     role = Role.Button,
-                                    onClickLabel = if (mapExpanded) s.collapseMap else s.expandMap
+                                    onClickLabel = handleDesc
                                 ) { mapExpanded = !mapExpanded }
-                                .padding(top = 8.dp, bottom = 4.dp),
+                                .semantics { contentDescription = handleDesc },
                             contentAlignment = Alignment.Center
                         ) {
                             Box(
@@ -344,9 +355,6 @@ fun HomeScreen(vm: TransitViewModel) {
                                 vm = vm,
                                 st = st,
                                 s = s,
-                                isListening = speechState.isListening,
-                                partial = speechState.partialText,
-                                speechError = speechState.errorMessage,
                                 journeys = journeys
                             )
                         }
@@ -525,11 +533,12 @@ private fun PlannerPane(
     vm: TransitViewModel,
     st: TransitUiState,
     s: Strings,
-    isListening: Boolean,
-    partial: String,
-    speechError: String?,
     journeys: List<Journey>
 ) {
+    val speechState by vm.speech.state.collectAsState()
+    val isListening = speechState.isListening
+    val partial = speechState.partialText
+    val speechError = speechState.errorMessage
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     var micDenied by remember { mutableStateOf(false) }
@@ -572,6 +581,7 @@ private fun PlannerPane(
                 hint = s.searchHint,
                 planning = st.planning,
                 isListening = isListening,
+                clearDesc = s.clear,
                 micDesc = s.mic,
                 goDesc = if (st.hasApiKey) s.askAi else s.plan,
                 onQueryChange = vm::onQueryChange,
@@ -639,14 +649,14 @@ private fun PlannerPane(
                         TextButton(
                             onClick = { vm.speech.stopListening() },
                             contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.heightIn(min = 44.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
                             Text(s.stop, color = TransitColors.Dest, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                         TextButton(
                             onClick = { vm.speech.cancelListening() },
                             contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.heightIn(min = 44.dp)
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         ) {
                             Text(s.cancel, color = TransitColors.Muted, fontSize = 12.sp)
                         }
@@ -858,6 +868,12 @@ private fun PlannerPane(
                                 vm.setStudent(!req.studentConcession)
                             }
                         }
+                        Text(
+                            text = if (mr) "आरोग्याविषयी माहिती देणे आवश्यक नाही. चालण्याची मर्यादा, पायरीविरहित मार्ग किंवा कमी गर्दीचे पर्याय निवडा."
+                            else "Health information is optional. Choose walking limits, step-free access or less crowding; no diagnosis needed.",
+                            color = TransitColors.Muted,
+                            fontSize = 11.sp
+                        )
 
                         // Budget
                         FilterSectionLabel(s.budget)
@@ -865,7 +881,7 @@ private fun PlannerPane(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(null, 10, 15, 25, 50).forEach { limit ->
+                            BudgetOptions.forEach { limit ->
                                 FilterOptionPill(
                                     label = s.budgetLabel(limit),
                                     selected = req.maxFareInr == limit
@@ -879,7 +895,7 @@ private fun PlannerPane(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(null, 400, 800).forEach { limit ->
+                            MaxWalkOptions.forEach { limit ->
                                 FilterOptionPill(
                                     label = s.walkLimitLabel(limit),
                                     selected = req.maxWalkMeters == limit
@@ -993,9 +1009,11 @@ private fun PlannerPane(
                     onClearBudget = { vm.setBudget(null) },
                     onClearMaxWalk = { vm.setMaxWalk(null) },
                     onResetFilters = {
+                        vm.setPreferLessCrowding(false)
                         vm.updateRequest {
                             it.copy(
                                 wheelchairRequired = false,
+                                preferLessCrowding = false,
                                 maxFareInr = null,
                                 maxWalkMeters = null,
                                 allowedModes = setOf(
@@ -1031,6 +1049,7 @@ private fun UnifiedSearchBar(
     hint: String,
     planning: Boolean,
     isListening: Boolean,
+    clearDesc: String,
     micDesc: String,
     goDesc: String,
     onQueryChange: (String) -> Unit,
@@ -1043,12 +1062,13 @@ private fun UnifiedSearchBar(
         border = BorderStroke(1.dp, TransitColors.Border),
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .heightIn(min = 52.dp)
     ) {
         Row(
             Modifier
-                .fillMaxSize()
-                .padding(start = 12.dp, end = 6.dp),
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(start = 12.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1061,7 +1081,7 @@ private fun UnifiedSearchBar(
             Box(
                 Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
+                    .heightIn(min = 48.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (query.isEmpty()) {
@@ -1094,21 +1114,21 @@ private fun UnifiedSearchBar(
             if (query.isNotEmpty()) {
                 IconButton(
                     onClick = { onQueryChange("") },
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = null,
+                        contentDescription = clearDesc,
                         tint = TransitColors.Muted,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            // Clean transparent Mic button (no lilac circle!)
+            // Clean transparent Mic button (48dp touch target)
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onMicClick)
                     .semantics { contentDescription = micDesc },
@@ -1122,34 +1142,36 @@ private fun UnifiedSearchBar(
                 )
             }
 
-            // Solid #0F766E Go submit icon button (38dp rounded 10dp)
+            // Solid #0F766E Go submit icon button (38dp visual inside 48dp touch target)
             val canGo = !planning && query.isNotBlank()
-            Surface(
-                onClick = onSubmit,
-                enabled = canGo,
-                shape = RoundedCornerShape(10.dp),
-                color = if (canGo || planning) TransitColors.Teal else TransitColors.Teal.copy(alpha = 0.35f),
+            Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .semantics {
-                        contentDescription = goDesc
-                        role = Role.Button
-                    }
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = canGo, role = Role.Button, onClick = onSubmit)
+                    .semantics { contentDescription = goDesc },
+                contentAlignment = Alignment.Center
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (planning) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    } else {
-                        Icon(
-                            ArrowForwardGlyph,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (canGo || planning) TransitColors.Teal else TransitColors.Teal.copy(alpha = 0.35f),
+                    modifier = Modifier.size(38.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (planning) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        } else {
+                            Icon(
+                                ArrowForwardGlyph,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -1181,9 +1203,7 @@ private fun OriginDestinationCapsule(
         shape = RoundedCornerShape(14.dp),
         color = TransitColors.Card,
         border = BorderStroke(1.dp, TransitColors.Border),
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 450f))
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
             // Compact ~72dp summary row (always visible)
@@ -1382,7 +1402,7 @@ private fun ControlPill(
 
     Box(
         modifier = Modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = desc
@@ -1428,34 +1448,39 @@ private fun FilterSectionLabel(text: String) {
 
 @Composable
 private fun FilterOptionPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = if (selected) TransitColors.Teal else TransitColors.SurfaceSubtle,
-        border = BorderStroke(1.dp, if (selected) TransitColors.Teal else TransitColors.Border),
+    Box(
         modifier = Modifier
-            .height(34.dp)
-            .semantics { this.selected = selected }
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected },
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (selected) TransitColors.Teal else TransitColors.SurfaceSubtle,
+            border = BorderStroke(1.dp, if (selected) TransitColors.Teal else TransitColors.Border),
+            modifier = Modifier.heightIn(min = 38.dp)
         ) {
-            if (selected) {
-                Icon(
-                    Icons.Default.Check,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (selected) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = label,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (selected) Color.White else TransitColors.Ink
                 )
             }
-            Text(
-                text = label,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (selected) Color.White else TransitColors.Ink
-            )
         }
     }
 }
@@ -1603,7 +1628,7 @@ private fun TimeDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(38.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(TransitColors.SurfaceSubtle)
                         .border(1.dp, TransitColors.Border, RoundedCornerShape(10.dp))
@@ -1614,17 +1639,21 @@ private fun TimeDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxHeight()
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(7.dp))
                                 .background(if (active) TransitColors.Ink else Color.Transparent)
-                                .clickable(role = Role.Tab) { mode = m },
+                                .clickable(role = Role.Tab) { mode = m }
+                                .semantics { selected = active },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (active) Color.White else TransitColors.Ink
+                                color = if (active) Color.White else TransitColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 6.dp)
                             )
                         }
                     }
@@ -1635,7 +1664,7 @@ private fun TimeDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(510, 540, 660, 840, 1080, 1350, 1410).forEach { m ->
+                    PresetTimeMinutes.forEach { m ->
                         Surface(
                             onClick = { onApply(mode, m) },
                             shape = RoundedCornerShape(8.dp),
@@ -1666,13 +1695,16 @@ private fun TimeDialog(
         confirmButton = {
             TextButton(
                 onClick = { onApply(mode, state.hour * 60 + state.minute) },
-                modifier = Modifier.heightIn(min = 44.dp)
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Text(s.ok, color = TransitColors.Teal, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp)) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Text(s.cancel, color = TransitColors.Muted)
             }
         }
@@ -1726,7 +1758,6 @@ private fun JourneyCard(
         ),
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 450f))
             .semantics(mergeDescendants = true) {
                 contentDescription = "$badgeText. $timeWindow, ${s.minutes(j.totalDurationMinutes)}. $spokenSummary. $metaLine. ${accessNote ?: s.accessConfirmed}"
                 this.selected = selected
@@ -1795,7 +1826,8 @@ private fun JourneyCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalScroll(rememberScrollState())
+                    .clearAndSetSemantics {},
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -1919,6 +1951,7 @@ private fun JourneyCard(
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(role = Role.Button, onClick = onDetail)
                         .padding(horizontal = 6.dp, vertical = 6.dp),
@@ -2006,7 +2039,7 @@ private fun HonestEmptyStateCard(
                         onClick = onTurnOffStepFree,
                         border = BorderStroke(1.dp, TransitColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(s.turnOffStepFree, color = TransitColors.Teal, fontWeight = FontWeight.SemiBold)
                     }
@@ -2017,7 +2050,7 @@ private fun HonestEmptyStateCard(
                         onClick = onClearBudget,
                         border = BorderStroke(1.dp, TransitColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             if (mr) "बजेट मर्यादा काढा" else "Clear budget",
@@ -2032,7 +2065,7 @@ private fun HonestEmptyStateCard(
                         onClick = onClearMaxWalk,
                         border = BorderStroke(1.dp, TransitColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             if (mr) "चालण्याची मर्यादा काढा" else "Clear walk limit",
@@ -2042,12 +2075,12 @@ private fun HonestEmptyStateCard(
                     }
                 }
 
-                req.wheelchairRequired || req.maxFareInr != null || req.maxWalkMeters != null || req.allowedModes.size < 3 -> {
+                req.wheelchairRequired || req.preferLessCrowding || req.maxFareInr != null || req.maxWalkMeters != null || req.allowedModes.size < 3 -> {
                     OutlinedButton(
                         onClick = onResetFilters,
                         border = BorderStroke(1.dp, TransitColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.heightIn(min = 44.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
                         Text(
                             if (mr) "फिल्टर रीसेट करा" else "Reset filters",

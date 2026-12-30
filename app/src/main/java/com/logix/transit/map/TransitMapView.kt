@@ -1,7 +1,9 @@
 package com.logix.transit.map
 
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.graphics.Color as AColor
-import android.os.Bundle
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -85,26 +87,49 @@ fun TransitMapView(
 
     val pickMode by rememberUpdatedState(mapPickMode)
     val tapCb by rememberUpdatedState(onMapTap)
+    val isDisposed = remember(mapView) { AtomicBoolean(false) }
 
     DisposableEffect(lifecycleOwner, mapView) {
         var destroyed = false
         var created = false
+        val appContext = context.applicationContext
+        val memoryCallbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (!isDisposed.get() && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+                    mapView.onLowMemory()
+                }
+            }
+
+            override fun onConfigurationChanged(newConfig: Configuration) {}
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {
+                if (!isDisposed.get()) mapView.onLowMemory()
+            }
+        }
+        appContext.registerComponentCallbacks(memoryCallbacks)
         val observer = LifecycleEventObserver { _, event ->
             if (destroyed) return@LifecycleEventObserver
             when (event) {
-                Lifecycle.Event.ON_CREATE -> if (!created) { mapView.onCreate(Bundle()); created = true }
+                Lifecycle.Event.ON_CREATE -> if (!created) { mapView.onCreate(null); created = true }
                 Lifecycle.Event.ON_START -> mapView.onStart()
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
                 Lifecycle.Event.ON_PAUSE -> mapView.onPause()
                 Lifecycle.Event.ON_STOP -> mapView.onStop()
-                Lifecycle.Event.ON_DESTROY -> { destroyed = true; mapView.onDestroy() }
+                Lifecycle.Event.ON_DESTROY -> {
+                    destroyed = true
+                    isDisposed.set(true)
+                    mapView.onDestroy()
+                }
                 else -> {}
             }
         }
         // addObserver replays ON_CREATE/ON_START/ON_RESUME up to the current state.
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            appContext.unregisterComponentCallbacks(memoryCallbacks)
             lifecycleOwner.lifecycle.removeObserver(observer)
+            isDisposed.set(true)
             if (!destroyed && created) {
                 destroyed = true
                 val s = lifecycleOwner.lifecycle.currentState
@@ -118,6 +143,7 @@ fun TransitMapView(
     // One-time map + style setup.
     LaunchedEffect(mapView) {
         mapView.getMapAsync { m ->
+            if (isDisposed.get()) return@getMapAsync
             map = m
             m.uiSettings.isRotateGesturesEnabled = false
             m.uiSettings.isLogoEnabled = false
@@ -130,6 +156,7 @@ fun TransitMapView(
                 } else false
             }
             m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
+                if (isDisposed.get()) return@setStyle
                 registerOverlays(s)
                 s.getLayerAs<FillExtrusionLayer>("building-3d")?.setProperties(
                     PropertyFactory.visibility(Property.NONE)
@@ -155,9 +182,12 @@ fun TransitMapView(
     }
 
     // 2D / 3D toggle.
+    var initialized3d by remember(style) { mutableStateOf(false) }
     LaunchedEffect(style, is3dEnabled) {
         val s = style ?: return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
+        val wasInitialized = initialized3d
+        initialized3d = true
         val layer = s.getLayerAs<FillExtrusionLayer>("building-3d")
         if (is3dEnabled) {
             layer?.setProperties(
@@ -173,10 +203,12 @@ fun TransitMapView(
             )
         } else {
             layer?.setProperties(PropertyFactory.visibility(Property.NONE))
-            val cur = m.cameraPosition
-            m.animateCamera(
-                CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(cur).tilt(0.0).build()), 400
-            )
+            if (wasInitialized) {
+                val cur = m.cameraPosition
+                m.animateCamera(
+                    CameraUpdateFactory.newCameraPosition(CameraPosition.Builder(cur).tilt(0.0).build()), 400
+                )
+            }
         }
     }
 
@@ -203,43 +235,59 @@ private fun registerOverlays(s: Style) {
         if (s.getSource(it) == null) s.addSource(GeoJsonSource(it, empty))
     }
     // An amber marker identifies a forecast event location, not measured density or a physical radius.
-    s.addLayer(CircleLayer("logix-crowd-forecast", SRC_CROWD).withProperties(
-        PropertyFactory.circleRadius(16f),
-        PropertyFactory.circleColor("#D97706"),
-        PropertyFactory.circleOpacity(0.30f),
-        PropertyFactory.circleStrokeColor("#B45309"),
-        PropertyFactory.circleStrokeWidth(2f)
-    ))
+    if (s.getLayer("logix-crowd-forecast") == null) {
+        s.addLayer(CircleLayer("logix-crowd-forecast", SRC_CROWD).withProperties(
+            PropertyFactory.circleRadius(16f),
+            PropertyFactory.circleColor("#D97706"),
+            PropertyFactory.circleOpacity(0.30f),
+            PropertyFactory.circleStrokeColor("#B45309"),
+            PropertyFactory.circleStrokeWidth(2f)
+        ))
+    }
     val round = arrayOf(
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)
     )
-    s.addLayer(LineLayer("logix-unsel-casing", SRC_UNSEL).withProperties(
-        PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(6f), PropertyFactory.lineOpacity(0.55f), *round))
-    s.addLayer(LineLayer("logix-unsel-fill", SRC_UNSEL).withProperties(
-        PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineWidth(4f), PropertyFactory.lineOpacity(0.55f), *round))
-    s.addLayer(LineLayer("logix-bus-casing", SRC_BUS).withProperties(
-        PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(9f), PropertyFactory.lineOpacity(0.95f), *round))
-    s.addLayer(LineLayer("logix-bus-fill", SRC_BUS).withProperties(
-        PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineWidth(5.5f), PropertyFactory.lineOpacity(1.0f), *round))
-    s.addLayer(LineLayer("logix-walk", SRC_WALK).withProperties(
-        PropertyFactory.lineColor("#1D4ED8"), PropertyFactory.lineWidth(3.5f),
-        PropertyFactory.lineDasharray(arrayOf(2f, 2f))))
-    s.addLayer(LineLayer("logix-auto", SRC_AUTO).withProperties(
-        PropertyFactory.lineColor("#B45309"), PropertyFactory.lineWidth(4.5f),
-        PropertyFactory.lineDasharray(arrayOf(3f, 2f)), *round))
-    s.addLayer(CircleLayer("logix-stops", SRC_STOPS).withProperties(
-        PropertyFactory.circleRadius(6f),
-        PropertyFactory.circleColor(
-            Expression.match(
-                Expression.get("kind"),
-                Expression.color(AColor.parseColor("#0F766E")),
-                Expression.stop("origin", Expression.color(AColor.parseColor("#16A34A"))),
-                Expression.stop("dest", Expression.color(AColor.parseColor("#DC2626")))
-            )
-        ),
-        PropertyFactory.circleStrokeColor("#FFFFFF"),
-        PropertyFactory.circleStrokeWidth(2f)))
+    if (s.getLayer("logix-unsel-casing") == null) {
+        s.addLayer(LineLayer("logix-unsel-casing", SRC_UNSEL).withProperties(
+            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(6f), PropertyFactory.lineOpacity(0.55f), *round))
+    }
+    if (s.getLayer("logix-unsel-fill") == null) {
+        s.addLayer(LineLayer("logix-unsel-fill", SRC_UNSEL).withProperties(
+            PropertyFactory.lineColor("#94A3B8"), PropertyFactory.lineWidth(4f), PropertyFactory.lineOpacity(0.55f), *round))
+    }
+    if (s.getLayer("logix-bus-casing") == null) {
+        s.addLayer(LineLayer("logix-bus-casing", SRC_BUS).withProperties(
+            PropertyFactory.lineColor("#FFFFFF"), PropertyFactory.lineWidth(9f), PropertyFactory.lineOpacity(0.95f), *round))
+    }
+    if (s.getLayer("logix-bus-fill") == null) {
+        s.addLayer(LineLayer("logix-bus-fill", SRC_BUS).withProperties(
+            PropertyFactory.lineColor("#0F766E"), PropertyFactory.lineWidth(5.5f), PropertyFactory.lineOpacity(1.0f), *round))
+    }
+    if (s.getLayer("logix-walk") == null) {
+        s.addLayer(LineLayer("logix-walk", SRC_WALK).withProperties(
+            PropertyFactory.lineColor("#1D4ED8"), PropertyFactory.lineWidth(3.5f),
+            PropertyFactory.lineDasharray(arrayOf(2f, 2f))))
+    }
+    if (s.getLayer("logix-auto") == null) {
+        s.addLayer(LineLayer("logix-auto", SRC_AUTO).withProperties(
+            PropertyFactory.lineColor("#B45309"), PropertyFactory.lineWidth(4.5f),
+            PropertyFactory.lineDasharray(arrayOf(3f, 2f)), *round))
+    }
+    if (s.getLayer("logix-stops") == null) {
+        s.addLayer(CircleLayer("logix-stops", SRC_STOPS).withProperties(
+            PropertyFactory.circleRadius(6f),
+            PropertyFactory.circleColor(
+                Expression.match(
+                    Expression.get("kind"),
+                    Expression.color(AColor.parseColor("#0F766E")),
+                    Expression.stop("origin", Expression.color(AColor.parseColor("#16A34A"))),
+                    Expression.stop("dest", Expression.color(AColor.parseColor("#DC2626")))
+                )
+            ),
+            PropertyFactory.circleStrokeColor("#FFFFFF"),
+            PropertyFactory.circleStrokeWidth(2f)))
+    }
 }
 
 private fun updateOverlays(s: Style, journeys: List<Journey>, selected: Journey?) {

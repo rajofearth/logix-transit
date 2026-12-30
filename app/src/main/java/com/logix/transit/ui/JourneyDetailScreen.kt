@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -90,8 +91,12 @@ private fun destinationName(journey: Journey, mr: Boolean): String =
         null -> ""
     }
 
-private fun formatAutoDistance(meters: Int, s: Strings): String =
-    if (meters >= 1000) "%.1f km".format(meters / 1000.0) else s.meters(meters)
+private fun formatAutoDistance(meters: Int, s: Strings, mr: Boolean): String =
+    if (meters >= 1000) {
+        (if (mr) "%.1f किमी" else "%.1f km").format(meters / 1000.0)
+    } else {
+        s.meters(meters)
+    }
 
 @Composable
 fun JourneyDetailScreen(
@@ -482,13 +487,10 @@ private fun BusTimelineRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { expanded = !expanded }
-                        .padding(vertical = 8.dp)
-                        .semantics {
-                            contentDescription = if (expanded) s.hideStops else s.showStops
-                        },
+                        .clickable(role = Role.Button) { expanded = !expanded }
+                        .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -654,7 +656,7 @@ private fun AutoTimelineRow(leg: JourneyLeg.AutoLeg, s: Strings, mr: Boolean) {
                     modifier = Modifier.size(15.dp)
                 )
                 Text(
-                    text = "${s.autoEst} · ${s.minutes(leg.durationMinutes)} · ${formatAutoDistance(leg.distanceMeters, s)}",
+                    text = "${s.autoEst} · ${s.minutes(leg.durationMinutes)} · ${formatAutoDistance(leg.distanceMeters, s, mr)}",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,

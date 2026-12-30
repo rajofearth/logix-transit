@@ -207,21 +207,36 @@ class SpeechController(context: Context) {
                             speakInternal(engine, pending.first, pending.second)
                         }
                     } else {
+                        val lang = pendingSpeech?.second ?: activeLanguage
                         ttsReady = false
                         pendingSpeech = null
                         _state.update {
                             it.copy(
                                 isSpeaking = false,
-                                errorMessage = "Text-to-speech unavailable."
+                                errorMessage = if (lang == AppLanguage.MR) {
+                                    "टेक्स्ट-टू-स्पीच उपलब्ध नाही."
+                                } else {
+                                    "Text-to-speech unavailable."
+                                }
                             )
                         }
                     }
                 }
             }
         } catch (_: Throwable) {
+            val lang = pendingSpeech?.second ?: activeLanguage
             ttsReady = false
             pendingSpeech = null
-            _state.update { it.copy(isSpeaking = false) }
+            _state.update {
+                it.copy(
+                    isSpeaking = false,
+                    errorMessage = if (lang == AppLanguage.MR) {
+                        "टेक्स्ट-टू-स्पीच उपलब्ध नाही."
+                    } else {
+                        "Text-to-speech unavailable."
+                    }
+                )
+            }
         }
     }
 
