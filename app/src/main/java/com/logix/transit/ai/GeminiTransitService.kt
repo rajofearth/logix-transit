@@ -218,11 +218,11 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
                         .build(),
                     "tradeoffNoteEn" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise English tradeoff summary comparing verified options under 220 chars.")
+                        .description("Concise English tradeoff summary comparing calculated prototype options under 220 chars.")
                         .build(),
                     "tradeoffNoteMr" to Schema.builder()
                         .type(Type.Known.STRING)
-                        .description("Concise Marathi tradeoff summary comparing verified options under 220 chars.")
+                        .description("Concise Marathi tradeoff summary comparing calculated prototype options under 220 chars.")
                         .build()
                 )
             )
@@ -262,7 +262,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             - timeMode: ${baseRequest.timeMode.name}, timeMinutesOfDay: ${baseRequest.timeMinutesOfDay} (${formatMinutesOfDay(baseRequest.timeMinutesOfDay)})
             - language: ${baseRequest.language.name}
 
-            Verified place catalog:
+            Bundled place catalog:
             $catalog
 
             User query:
@@ -275,7 +275,7 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             val legSummary = j.legs.joinToString(" -> ") { leg ->
                 when (leg) {
                     is JourneyLeg.WalkLeg -> "WALK ${leg.distanceMeters}m (${leg.durationMinutes}m)"
-                    is JourneyLeg.BusLeg -> "BUS ${leg.routeNumber} ${leg.boardStopNameEn} to ${leg.alightStopNameEn} (${leg.inVehicleMinutes}m, Rs ${leg.fareInr})"
+                    is JourneyLeg.BusLeg -> "BUS DEMO CORRIDOR ${leg.routeNumber} ${leg.boardStopNameEn} to ${leg.alightStopNameEn} (${leg.inVehicleMinutes}m, Rs ${leg.fareInr})"
                     is JourneyLeg.AutoLeg -> "AUTO ${leg.distanceMeters}m (${leg.durationMinutes}m, Rs ${leg.estimatedFareMinInr}-${leg.estimatedFareMaxInr})"
                 }
             }
@@ -283,18 +283,19 @@ class GeminiTransitService(private val apiKeyProvider: () -> String) {
             "- id=${j.id} | badge=${j.badgeLabelEn} | depart=${formatMinutesOfDay(j.departMinutes)} | arrive=${formatMinutesOfDay(j.arriveMinutes)} | total=${j.totalDurationMinutes}m | walk=${j.totalWalkMeters}m | transfers=${j.transfers} | fare=$fareText | access=${j.accessibilityStatus.name} | legs=[$legSummary]"
         }
         return """
-            You are a transit assistant summarizing ONLY verified itinerary results from a deterministic routing engine.
+            You are a transit assistant summarizing ONLY locally calculated prototype itinerary estimates. Current bus route numbers, stops, schedules, and actual availability are unverified.
             Rules:
             1. Choose recommendedJourneyId STRICTLY from the candidate IDs listed below.
             2. Do NOT invent any bus routes, fares, times, or accessibility claims beyond the provided facts.
-            3. Provide concise, helpful bilingual output (English and Marathi).
+            3. Label bus routes and times as demo estimates, advise verifying current service with the operator or Chalo, and never claim live traffic or confirmed availability.
+            4. Provide concise, helpful bilingual output (English and Marathi).
 
             User preferences:
             - objective: ${request.objective.name}
             - maxFareInr: ${request.maxFareInr ?: "none"}, maxWalkMeters: ${request.maxWalkMeters ?: "none"}
             - wheelchairRequired: ${request.wheelchairRequired}, studentConcession: ${request.studentConcession}
 
-            Verified candidate journeys:
+            Calculated prototype candidate journeys:
             $journeyLines
         """.trimIndent()
     }

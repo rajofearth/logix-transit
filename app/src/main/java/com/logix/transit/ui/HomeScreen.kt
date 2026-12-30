@@ -201,7 +201,9 @@ fun HomeScreen(vm: TransitViewModel) {
                         is3dEnabled = st.is3dEnabled,
                         recenterTrigger = st.recenterTick,
                         mapPickMode = st.pickTarget != PickTarget.NONE,
-                        onMapTap = vm::onMapPicked
+                        onMapTap = vm::onMapPicked,
+                        crowdHotspots = (st.crowdHotspots + selected?.crowdAdvisories.orEmpty().map { it.hotspot })
+                            .distinctBy { it.evidence.id }
                     )
 
                     // Floating right-edge map buttons (44dp visual inside 48dp touch target)
@@ -549,6 +551,7 @@ private fun PlannerPane(
         var count = 0
         if (req.wheelchairRequired) count++
         if (req.studentConcession) count++
+        if (req.preferLessCrowding) count++
         if (req.maxFareInr != null) count++
         if (req.maxWalkMeters != null) count++
         if (req.allowedModes.size < 3) count++
@@ -796,6 +799,11 @@ private fun PlannerPane(
             }
         }
 
+        // Group and date stay in view. Event intelligence is automatic; only travel needs are optional.
+        item(key = "trip_context") {
+            TripContextControls(request = req, vm = vm, mr = mr)
+        }
+
         // 6. Expandable Preferences Drawer
         item(key = "filters_drawer") {
             AnimatedVisibility(
@@ -830,8 +838,8 @@ private fun PlannerPane(
                             }
                         }
 
-                        // Accessibility & Concession
-                        FilterSectionLabel(if (mr) "प्राधान्ये" else "Preferences")
+                        // Optional functional needs, rather than medical diagnoses.
+                        FilterSectionLabel(if (mr) "प्रवासाच्या ऐच्छिक गरजा" else "Optional travel needs")
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -839,6 +847,10 @@ private fun PlannerPane(
                             FilterOptionPill(s.stepFree, req.wheelchairRequired) {
                                 vm.setStepFree(!req.wheelchairRequired)
                             }
+                            FilterOptionPill(
+                                label = if (mr) "नोंदवलेले कार्यक्रम कमी असलेला मार्ग" else "Prefer fewer known event hotspots",
+                                selected = req.preferLessCrowding
+                            ) { vm.setPreferLessCrowding(!req.preferLessCrowding) }
                             FilterOptionPill(
                                 label = "${s.student} (-67%)",
                                 selected = req.studentConcession
@@ -879,6 +891,13 @@ private fun PlannerPane(
             }
         }
 
+        item(key = "event_coverage") {
+            Text(
+                text = if (mr) "बस मार्ग आणि वेळा नमुना अंदाज आहेत, पडताळलेले वेळापत्रक नाही. पिवळी वर्तुळे संभाव्य कार्यक्रमांची ठिकाणे दाखवतात; प्रत्यक्ष वाहतूक नाही."
+                    else "Bus routes and times are prototype estimates, not verified schedules. Amber circles mark possible event hotspots, not live traffic.",
+                color = TransitColors.Muted, fontSize = 12.sp
+            )
+        }
         // 7. Grounded Gemini Recommendation Strip (never overrides engine numbers)
         st.explanation?.let { ex ->
             item(key = "ai_explanation") {
@@ -1670,7 +1689,7 @@ private fun JourneyCard(
     onDetail: () -> Unit
 ) {
     val badgeText = (if (mr) j.badgeLabelMr else j.badgeLabelEn).uppercase()
-    val timeWindow = "${formatMinutesOfDay(j.departMinutes)} → ${formatMinutesOfDay(j.arriveMinutes)}"
+    val timeWindow = "${s.est} ${formatMinutesOfDay(j.departMinutes)} → ${formatMinutesOfDay(j.arriveMinutes)}"
     val fareShort = compactFareMeta(j, s, mr)
     val transferText = if (j.transfers == 0) {
         if (mr) "थेट" else "Direct"
@@ -1867,6 +1886,9 @@ private fun JourneyCard(
                     }
                 }
             }
+
+            GroupTravelSummary(j, mr)
+            RouteContextSummary(j, mr, showSources = false)
 
             // Row 3: Quiet Metadata Footer + Steps Action
             Row(

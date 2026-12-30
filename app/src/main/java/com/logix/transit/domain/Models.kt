@@ -137,7 +137,8 @@ data class TransitDataset(
     val farePolicy: FarePolicy,
     val places: List<Place>,
     val attribution: String,
-    val helplineNumber: String
+    val helplineNumber: String,
+    val crowdEvents: List<CrowdEvidence> = emptyList()
 ) {
     val stopsById: Map<String, Stop> = stops.associateBy { it.id }
     val routesById: Map<String, TransitRoute> = routes.associateBy { it.routeId }
@@ -158,7 +159,11 @@ data class JourneyRequest(
     val wheelchairRequired: Boolean = false,
     val objective: RouteObjective = RouteObjective.FASTEST,
     val allowedModes: Set<TransitMode> = setOf(TransitMode.BUS, TransitMode.WALK, TransitMode.AUTO_RICKSHAW),
-    val studentConcession: Boolean = false
+    val studentConcession: Boolean = false,
+    // Optional functional travel preferences; never collect a diagnosis.
+    val partySize: Int = 1,
+    val travelDate: String = CrowdContext.todayIso(),
+    val preferLessCrowding: Boolean = false
 )
 
 sealed class JourneyLeg {
@@ -266,7 +271,10 @@ data class Journey(
     val dataSourcesSummary: String,
     val oldestVerifiedDate: String,
     val usesAutoEstimate: Boolean,
-    val usesStudentConcession: Boolean
+    val usesStudentConcession: Boolean,
+    val partySize: Int = 1,
+    val crowdRiskScore: Double = 0.0,
+    val crowdAdvisories: List<RouteAdvisory> = emptyList()
 )
 
 enum class NoJourneyReason {

@@ -194,6 +194,11 @@ fun JourneyDetailScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
+            item {
+                GroupTravelSummary(journey, mr)
+                RouteContextSummary(journey, mr, showSources = true)
+                Spacer(Modifier.height(12.dp))
+            }
             itemsIndexed(journey.legs) { index, leg ->
                 when (leg) {
                     is JourneyLeg.WalkLeg -> WalkTimelineRow(leg = leg, s = s, mr = mr)
@@ -547,7 +552,7 @@ private fun BusTimelineRow(
             )
 
             Text(
-                text = "${s.source}: ${leg.source} · ${s.verified} ${leg.verifiedDate}",
+                text = "${s.source}: ${leg.source} · ${if (mr) "स्रोत तपासला" else "Source checked"} ${leg.verifiedDate}",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,
@@ -800,7 +805,7 @@ private fun TrustFooterCard(
                 )
             }
             Text(
-                text = "${s.oldestVerified}: ${journey.oldestVerifiedDate}",
+                text = "${if (mr) "सर्वात जुनी स्रोत तारीख" else "Oldest source date"}: ${journey.oldestVerifiedDate}",
                 style = MaterialTheme.typography.bodySmall.copy(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Normal,

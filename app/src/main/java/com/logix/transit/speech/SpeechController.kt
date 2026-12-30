@@ -344,9 +344,9 @@ class SpeechController(context: Context) {
             } else {
                 "${journey.fareMinInr} ते ${journey.fareMaxInr} रुपये"
             }
-            sb.append("${journey.badgeLabelMr}. ")
-            sb.append("सुटण्याची वेळ ${formatMinutesOfDay(journey.departMinutes)}, पोहोचण्याची वेळ ${formatMinutesOfDay(journey.arriveMinutes)}. ")
-            sb.append("एकूण वेळ ${journey.totalDurationMinutes} मिनिटे, भाडे $fareText. ")
+            sb.append("हा नमुना अंदाज आहे. बस क्रमांक, थांबे आणि वेळा प्रवासापूर्वी तपासा. ${journey.badgeLabelMr}. ")
+            sb.append("सुटण्याची अंदाजित वेळ ${formatMinutesOfDay(journey.departMinutes)}, पोहोचण्याची अंदाजित वेळ ${formatMinutesOfDay(journey.arriveMinutes)}. ")
+            sb.append("अंदाजित एकूण वेळ ${journey.totalDurationMinutes} मिनिटे, अंदाजित भाडे $fareText. ")
             journey.legs.forEachIndexed { idx, leg ->
                 val stepNum = idx + 1
                 when (leg) {
@@ -358,7 +358,7 @@ class SpeechController(context: Context) {
                     is JourneyLeg.BusLeg -> {
                         val board = leg.boardStopNameMr.ifBlank { leg.boardStopNameEn }
                         val alight = leg.alightStopNameMr.ifBlank { leg.alightStopNameEn }
-                        sb.append("टप्पा $stepNum: बस क्रमांक ${leg.routeNumber} ने $board येथून बसा आणि $alight येथे उतरा, ${leg.stopCount} थांबे, ${leg.inVehicleMinutes} मिनिटे, भाडे ${leg.fareInr} रुपये. ")
+                        sb.append("टप्पा $stepNum: संभाव्य नमुना बस मार्ग ${leg.routeNumber}, $board ते $alight. प्रत्यक्ष बस क्रमांक आणि थांबे तपासा. सुमारे ${leg.inVehicleMinutes} मिनिटे, अंदाजित भाडे ${leg.fareInr} रुपये. ")
                     }
                     is JourneyLeg.AutoLeg -> {
                         val from = leg.fromNameMr.ifBlank { leg.fromNameEn }
@@ -373,9 +373,9 @@ class SpeechController(context: Context) {
             } else {
                 "${journey.fareMinInr} to ${journey.fareMaxInr} rupees"
             }
-            sb.append("${journey.badgeLabelEn}. ")
-            sb.append("Depart at ${formatMinutesOfDay(journey.departMinutes)}, arrive at ${formatMinutesOfDay(journey.arriveMinutes)}. ")
-            sb.append("Total duration ${journey.totalDurationMinutes} minutes, fare $fareText. ")
+            sb.append("This is a prototype estimate. Confirm actual route numbers, stops and times before travel. ${journey.badgeLabelEn}. ")
+            sb.append("Estimated departure ${formatMinutesOfDay(journey.departMinutes)}, estimated arrival ${formatMinutesOfDay(journey.arriveMinutes)}. ")
+            sb.append("Estimated total duration ${journey.totalDurationMinutes} minutes, estimated fare $fareText. ")
             journey.legs.forEachIndexed { idx, leg ->
                 val stepNum = idx + 1
                 when (leg) {
@@ -383,7 +383,7 @@ class SpeechController(context: Context) {
                         sb.append("Step $stepNum: Walk ${leg.distanceMeters} meters from ${leg.fromNameEn} to ${leg.toNameEn}, about ${leg.durationMinutes} minutes. ")
                     }
                     is JourneyLeg.BusLeg -> {
-                        sb.append("Step $stepNum: Take bus ${leg.routeNumber} from ${leg.boardStopNameEn} to ${leg.alightStopNameEn}, ${leg.stopCount} stops, ${leg.inVehicleMinutes} minutes, fare ${leg.fareInr} rupees. ")
+                        sb.append("Step $stepNum: Possible demo bus corridor ${leg.routeNumber} from ${leg.boardStopNameEn} to ${leg.alightStopNameEn}; confirm the actual bus number and stops. About ${leg.inVehicleMinutes} minutes, estimated fare ${leg.fareInr} rupees. ")
                     }
                     is JourneyLeg.AutoLeg -> {
                         sb.append("Step $stepNum: Take an auto rickshaw from ${leg.fromNameEn} to ${leg.toNameEn}, ${leg.durationMinutes} minutes, estimated fare ${leg.estimatedFareMinInr} to ${leg.estimatedFareMaxInr} rupees. ")

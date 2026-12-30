@@ -40,15 +40,20 @@ object JourneyRanker {
             j.arriveMinutes <= request.timeMinutesOfDay
         }?.let { return it }
 
+        // Attach source-backed proximity advisories before dedup/Pareto ranking.
+        // Default ordering stays objective-led; crowd preference is strictly optional.
+        val checkedOn = CrowdContext.today()
+        pool = pool.map { CrowdContext.annotate(it, request, dataset, checkedOn) }
+        val riskKey: (Journey) -> Double = { if (request.preferLessCrowding) it.crowdRiskScore else 0.0 }
         val arriveBy = request.timeMode == TimeMode.ARRIVE_BY
         // Lower is better. ARRIVE_BY: latest departure that still meets the deadline wins.
         val timeKey: (Journey) -> Int = if (arriveBy) { j -> -j.departMinutes } else { j -> j.arriveMinutes }
 
         val deduped = pool.groupBy { signature(it) }.values.map { group ->
-            group.minWith(compareBy<Journey>(timeKey).thenBy { it.fareMaxInr }.thenBy { it.totalWalkMeters }.thenBy { it.totalDurationMinutes })
+            group.minWith(compareBy<Journey>(riskKey).thenBy(timeKey).thenBy { it.fareMaxInr }.thenBy { it.totalWalkMeters }.thenBy { it.totalDurationMinutes })
         }
 
-        val front = deduped.filter { a -> deduped.none { b -> b !== a && dominates(b, a, timeKey) } }
+        val front = deduped.filter { a -> deduped.none { b -> b !== a && dominates(b, a, timeKey, riskKey) } }
 
         val comparator: Comparator<Journey> = when (request.objective) {
             RouteObjective.FASTEST -> compareBy<Journey>(timeKey)
@@ -60,7 +65,7 @@ object JourneyRanker {
                 .thenBy(timeKey).thenBy { it.fareMaxInr }.thenBy { it.transfers }
         }.thenBy { it.id }
 
-        val sorted = front.sortedWith(comparator)
+        val sorted = front.sortedWith(compareBy<Journey>(riskKey).then(comparator))
         // Top options by objective, but always keep the fastest / cheapest / least-walking trade-offs visible.
         val picked = LinkedHashSet<Journey>()
         picked += sorted.first()
@@ -80,13 +85,13 @@ object JourneyRanker {
         }
     }
 
-    private fun dominates(a: Journey, b: Journey, timeKey: (Journey) -> Int): Boolean {
+    private fun dominates(a: Journey, b: Journey, timeKey: (Journey) -> Int, riskKey: (Journey) -> Double): Boolean {
         val ta = timeKey(a)
         val tb = timeKey(b)
         val noWorse = ta <= tb && a.fareMaxInr <= b.fareMaxInr &&
-            a.totalWalkMeters <= b.totalWalkMeters && a.transfers <= b.transfers
+            a.totalWalkMeters <= b.totalWalkMeters && a.transfers <= b.transfers && riskKey(a) <= riskKey(b)
         val better = ta < tb || a.fareMaxInr < b.fareMaxInr ||
-            a.totalWalkMeters < b.totalWalkMeters || a.transfers < b.transfers
+            a.totalWalkMeters < b.totalWalkMeters || a.transfers < b.transfers || riskKey(a) < riskKey(b)
         return noWorse && better
     }
 

@@ -67,8 +67,8 @@ class Strings(val lang: AppLanguage) {
     val accessConfirmed get() = t("Accessibility: Confirmed", "सुलभता: पुष्टी")
     val accessNo get() = t("Accessibility: Not accessible", "सुलभता: सुलभ नाही")
     val source get() = t("Source", "स्रोत")
-    val verified get() = t("Verified", "पडताळणी")
-    val aiInsight get() = t("AI insight (grounded in verified options)", "AI सूचना (पडताळलेल्या पर्यायांवर आधारित)")
+    val verified get() = t("Source checked", "स्रोत तपासला")
+    val aiInsight get() = t("AI insight (based on calculated options)", "AI सूचना (गणना केलेल्या पर्यायांवर आधारित)")
     val recommends get() = t("Recommended option", "शिफारस केलेला पर्याय")
     val noJourney get() = t("No journey found", "प्रवास सापडला नाही")
     val helpline get() = t("ASCDCL helpline", "ASCDCL हेल्पलाइन")
@@ -78,8 +78,8 @@ class Strings(val lang: AppLanguage) {
     val journeyDetails get() = t("Journey steps", "प्रवासाचे टप्पे")
     val readAloud get() = t("Read aloud", "वाचून दाखवा")
     val stopReading get() = t("Stop reading", "वाचन थांबवा")
-    val boardAt get() = t("Board at", "चढण्याचे ठिकाण")
-    val getOffAt get() = t("Get off at", "उतरण्याचे ठिकाण")
+    val boardAt get() = t("Suggested stop (check)", "सुचवलेला थांबा (तपासा)")
+    val getOffAt get() = t("Suggested exit (check)", "सुचवलेले उतरण्याचे ठिकाण (तपासा)")
     val toward get() = t("towards", "दिशा")
     val intermediateStops get() = t("intermediate stops", "मधले थांबे")
     val showStops get() = t("Show stops", "थांबे दाखवा")
@@ -92,10 +92,10 @@ class Strings(val lang: AppLanguage) {
     val walkTo get() = t("to", "इथे")
     val autoFrom get() = t("Auto-rickshaw from", "ऑटो इथून")
     val trustTitle get() = t("Data trust & accessibility", "डेटा विश्वास आणि सुलभता")
-    val trustNoLive get() = t("No simulated live vehicle locations. Times are schedule or headway estimates.", "थेट वाहन स्थान दाखवले जात नाही. वेळा वेळापत्रक किंवा अंतराळ अंदाज आहेत.")
+    val trustNoLive get() = t("Demo corridor estimates. Confirm bus numbers, stops and times with Chalo or the operator.", "नमुना मार्गांचे अंदाज. बस क्रमांक, थांबे व वेळा Chalo किंवा चालकाकडून तपासा.")
     val trustOsm get() = t("Map data © OpenStreetMap contributors (ODbL).", "नकाशा डेटा © OpenStreetMap योगदानकर्ते (ODbL).")
     val datasetDate get() = t("Dataset date", "डेटा तारीख")
-    val oldestVerified get() = t("Oldest verified", "सर्वात जुनी पडताळणी")
+    val oldestVerified get() = t("Oldest source date", "सर्वात जुनी स्रोत तारीख")
     val apiKeyTitle get() = t("Gemini API key", "Gemini API की")
     val apiKeyLabel get() = t("Google AI Studio API key", "Google AI Studio API की")
     val apiKeyNote get() = t("Stored only on this device. Never bundled or billed. Leave blank for offline planner.", "फक्त या डिव्हाइसवर साठवली जाते. अॅपमध्ये समाविष्ट नाही, बिल नाही. ऑफलाइन नियोजकासाठी रिकामे ठेवा.")
@@ -120,7 +120,7 @@ class Strings(val lang: AppLanguage) {
     fun meters(n: Int) = if (mr) "$n मी" else "$n m"
     fun stopsCount(n: Int) = if (mr) "$n थांबे" else "$n stops"
     fun transferCount(n: Int) = if (mr) "$n बदल" else if (n == 1) "1 transfer" else "$n transfers"
-    fun busLabel(no: String) = if (mr) "बस $no" else "Bus $no"
+    fun busLabel(no: String) = if (mr) "बस $no (नमुना)" else "Bus $no (demo)"
     fun budgetLabel(v: Int?) = if (v == null) any else "₹$v"
     fun walkLimitLabel(v: Int?) = if (v == null) any else "${v}m"
 }

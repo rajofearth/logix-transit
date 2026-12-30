@@ -10,6 +10,8 @@ import com.logix.transit.data.TransitRepository
 import com.logix.transit.domain.AiExplanation
 import com.logix.transit.domain.AiParseResult
 import com.logix.transit.domain.AppLanguage
+import com.logix.transit.domain.CrowdContext
+import com.logix.transit.domain.CrowdHotspot
 import com.logix.transit.domain.JourneyPlanner
 import com.logix.transit.domain.JourneyRequest
 import com.logix.transit.domain.LatLon
@@ -47,6 +49,7 @@ data class TransitUiState(
     val clarificationEn: String? = null,
     val clarificationMr: String? = null,
     val planResult: PlanResult? = null,
+    val crowdHotspots: List<CrowdHotspot> = emptyList(),
     val selectedJourneyId: String? = null,
     val detailJourneyId: String? = null,
     val explanation: AiExplanation? = null,
@@ -205,6 +208,9 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun setStepFree(v: Boolean) = updateRequest { it.copy(wheelchairRequired = v) }
     fun setStudent(v: Boolean) = updateRequest { it.copy(studentConcession = v) }
+    fun setPartySize(v: Int) = updateRequest { it.copy(partySize = v.coerceIn(1, 20)) }
+    fun setTravelDate(v: String) = updateRequest { it.copy(travelDate = v) }
+    fun setPreferLessCrowding(v: Boolean) = updateRequest { it.copy(preferLessCrowding = v) }
     fun setBudget(v: Int?) = updateRequest { it.copy(maxFareInr = v) }
     fun setMaxWalk(v: Int?) = updateRequest { it.copy(maxWalkMeters = v) }
 
@@ -273,7 +279,10 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val idx = index
-        val merged = req.copy(language = l)
+        // AI parsing does not receive or override local group/date/crowd controls.
+        val current = _state.value.request
+        val merged = req.copy(language = l, partySize = current.partySize,
+            travelDate = current.travelDate, preferLessCrowding = current.preferLessCrowding)
         _state.update {
             it.copy(
                 request = merged,
@@ -294,16 +303,21 @@ class TransitViewModel(app: Application) : AndroidViewModel(app) {
         val pl = planner ?: return
         val req = _state.value.request
         _state.update { it.copy(planning = true) }
-        val result = withContext(Dispatchers.Default) { pl.plan(req) }
+        val (result, hotspots) = withContext(Dispatchers.Default) {
+            pl.plan(req) to CrowdContext.hotspots(req, pl.dataset)
+        }
         val keep = _state.value.selectedJourneyId
         val sel = result.journeys.firstOrNull { it.id == keep }?.id ?: result.journeys.firstOrNull()?.id
         _state.update {
             it.copy(
-                planResult = result, selectedJourneyId = sel, planning = false, explanation = null,
+                planResult = result, crowdHotspots = hotspots, selectedJourneyId = sel, planning = false, explanation = null,
                 detailJourneyId = it.detailJourneyId?.takeIf { d -> result.journeys.any { j -> j.id == d } }
             )
         }
-        if (explain && keyStore.hasApiKey() && result.journeys.isNotEmpty()) {
+        // Context advisories are generated locally. Do not let a model invent traffic
+        // facts or countermand a local crowd preference in its recommendation.
+        if (explain && keyStore.hasApiKey() && result.journeys.isNotEmpty() &&
+            !req.preferLessCrowding && result.journeys.none { it.crowdAdvisories.isNotEmpty() }) {
             val ex = try { gemini.explainJourneys(req, result.journeys) } catch (e: Exception) { null }
             if (ex != null && result.journeys.any { it.id == ex.recommendedJourneyId }) {
                 _state.update { it.copy(explanation = ex) }

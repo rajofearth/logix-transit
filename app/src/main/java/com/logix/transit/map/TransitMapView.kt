@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.logix.transit.domain.CrowdHotspot
 import com.logix.transit.domain.Journey
 import com.logix.transit.domain.JourneyLeg
 import com.logix.transit.domain.LatLon
@@ -48,6 +49,7 @@ private const val SRC_BUS = "logix-bus-src"
 private const val SRC_WALK = "logix-walk-src"
 private const val SRC_AUTO = "logix-auto-src"
 private const val SRC_STOPS = "logix-stops-src"
+private const val SRC_CROWD = "logix-crowd-evidence-src"
 
 private fun lineOf(points: List<LatLon>): Feature =
     Feature.fromGeometry(LineString.fromLngLats(points.map { Point.fromLngLat(it.lon, it.lat) }))
@@ -69,7 +71,8 @@ fun TransitMapView(
     is3dEnabled: Boolean,
     recenterTrigger: Int,
     mapPickMode: Boolean,
-    onMapTap: (LatLon) -> Unit
+    onMapTap: (LatLon) -> Unit,
+    crowdHotspots: List<CrowdHotspot> = emptyList()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -144,6 +147,13 @@ fun TransitMapView(
         selectedJourney?.let { fitJourney(m, it) }
     }
 
+    LaunchedEffect(style, crowdHotspots) {
+        val features = crowdHotspots.map { h ->
+            Feature.fromGeometry(Point.fromLngLat(h.point.lon, h.point.lat))
+        }
+        style?.getSourceAs<GeoJsonSource>(SRC_CROWD)?.setGeoJson(fc(features))
+    }
+
     // 2D / 3D toggle.
     LaunchedEffect(style, is3dEnabled) {
         val s = style ?: return@LaunchedEffect
@@ -189,9 +199,17 @@ fun TransitMapView(
 
 private fun registerOverlays(s: Style) {
     val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
-    listOf(SRC_UNSEL, SRC_BUS, SRC_WALK, SRC_AUTO, SRC_STOPS).forEach {
+    listOf(SRC_UNSEL, SRC_BUS, SRC_WALK, SRC_AUTO, SRC_STOPS, SRC_CROWD).forEach {
         if (s.getSource(it) == null) s.addSource(GeoJsonSource(it, empty))
     }
+    // An amber marker identifies a forecast event location, not measured density or a physical radius.
+    s.addLayer(CircleLayer("logix-crowd-forecast", SRC_CROWD).withProperties(
+        PropertyFactory.circleRadius(16f),
+        PropertyFactory.circleColor("#D97706"),
+        PropertyFactory.circleOpacity(0.30f),
+        PropertyFactory.circleStrokeColor("#B45309"),
+        PropertyFactory.circleStrokeWidth(2f)
+    ))
     val round = arrayOf(
         PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)

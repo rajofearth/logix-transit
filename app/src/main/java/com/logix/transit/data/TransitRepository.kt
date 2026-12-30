@@ -23,12 +23,16 @@ object TransitRepository {
             val journeyTimesJson = assets.open("transit/journey-times.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val faresJson = assets.open("transit/fares.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val placesJson = assets.open("transit/places.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val eventsJson = runCatching {
+                assets.open("transit/crowd-events.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrNull()
             val ds = loadFromJsonStrings(
                 stopsJson = stopsJson,
                 routesJson = routesJson,
                 journeyTimesJson = journeyTimesJson,
                 faresJson = faresJson,
-                placesJson = placesJson
+                placesJson = placesJson,
+                eventsJson = eventsJson
             )
             cachedDataset = ds
             return ds
@@ -40,7 +44,8 @@ object TransitRepository {
         routesJson: String,
         journeyTimesJson: String,
         faresJson: String,
-        placesJson: String
+        placesJson: String,
+        eventsJson: String? = null
     ): TransitDataset {
         val stopsFile = json.decodeFromString<StopsFileDto>(stopsJson)
         val routesFile = json.decodeFromString<RoutesFileDto>(routesJson)
@@ -65,7 +70,11 @@ object TransitRepository {
             farePolicy = farePolicy,
             places = places,
             attribution = stopsFile.attribution,
-            helplineNumber = stopsFile.helplineNumber
+            helplineNumber = stopsFile.helplineNumber,
+            crowdEvents = eventsJson?.let { raw ->
+                runCatching { json.decodeFromString<com.logix.transit.domain.CrowdEvidenceFeed>(raw) }
+                    .getOrNull()?.takeIf { it.schemaVersion == 1 }?.events
+            }.orEmpty()
         )
     }
 }

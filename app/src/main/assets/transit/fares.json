@@ -2,193 +2,193 @@
   "bands": [
     {
       "stage": 1,
-      "minKm": 0.0,
-      "maxKm": 2.0,
+      "minKm": 0,
+      "maxKm": 2,
       "adultInr": 5,
       "childInr": 5
     },
     {
       "stage": 2,
-      "minKm": 2.0,
-      "maxKm": 4.0,
+      "minKm": 2,
+      "maxKm": 4,
       "adultInr": 10,
       "childInr": 5
     },
     {
       "stage": 3,
-      "minKm": 4.0,
-      "maxKm": 6.0,
+      "minKm": 4,
+      "maxKm": 6,
       "adultInr": 10,
       "childInr": 5
     },
     {
       "stage": 4,
-      "minKm": 6.0,
-      "maxKm": 8.0,
+      "minKm": 6,
+      "maxKm": 8,
       "adultInr": 10,
       "childInr": 5
     },
     {
       "stage": 5,
-      "minKm": 8.0,
-      "maxKm": 10.0,
+      "minKm": 8,
+      "maxKm": 10,
       "adultInr": 15,
       "childInr": 10
     },
     {
       "stage": 6,
-      "minKm": 10.0,
-      "maxKm": 12.0,
+      "minKm": 10,
+      "maxKm": 12,
       "adultInr": 15,
       "childInr": 10
     },
     {
       "stage": 7,
-      "minKm": 12.0,
-      "maxKm": 14.0,
+      "minKm": 12,
+      "maxKm": 14,
       "adultInr": 15,
       "childInr": 10
     },
     {
       "stage": 8,
-      "minKm": 14.0,
-      "maxKm": 16.0,
+      "minKm": 14,
+      "maxKm": 16,
       "adultInr": 20,
       "childInr": 10
     },
     {
       "stage": 9,
-      "minKm": 16.0,
-      "maxKm": 18.0,
+      "minKm": 16,
+      "maxKm": 18,
       "adultInr": 25,
       "childInr": 15
     },
     {
       "stage": 10,
-      "minKm": 18.0,
-      "maxKm": 20.0,
+      "minKm": 18,
+      "maxKm": 20,
       "adultInr": 30,
       "childInr": 15
     },
     {
       "stage": 11,
-      "minKm": 20.0,
-      "maxKm": 22.0,
+      "minKm": 20,
+      "maxKm": 22,
       "adultInr": 30,
       "childInr": 15
     },
     {
       "stage": 12,
-      "minKm": 22.0,
-      "maxKm": 24.0,
+      "minKm": 22,
+      "maxKm": 24,
       "adultInr": 30,
       "childInr": 15
     },
     {
       "stage": 13,
-      "minKm": 24.0,
-      "maxKm": 26.0,
+      "minKm": 24,
+      "maxKm": 26,
       "adultInr": 30,
       "childInr": 15
     },
     {
       "stage": 14,
-      "minKm": 26.0,
-      "maxKm": 28.0,
+      "minKm": 26,
+      "maxKm": 28,
       "adultInr": 35,
-      "childInr": 20
+      "childInr": 15
     },
     {
       "stage": 15,
-      "minKm": 28.0,
-      "maxKm": 30.0,
+      "minKm": 28,
+      "maxKm": 30,
       "adultInr": 35,
-      "childInr": 20
+      "childInr": 15
     },
     {
       "stage": 16,
-      "minKm": 30.0,
-      "maxKm": 32.0,
+      "minKm": 30,
+      "maxKm": 32,
       "adultInr": 40,
       "childInr": 20
     },
     {
       "stage": 17,
-      "minKm": 32.0,
-      "maxKm": 34.0,
+      "minKm": 32,
+      "maxKm": 34,
       "adultInr": 40,
       "childInr": 20
     },
     {
       "stage": 18,
-      "minKm": 34.0,
-      "maxKm": 36.0,
+      "minKm": 34,
+      "maxKm": 36,
       "adultInr": 45,
-      "childInr": 25
+      "childInr": 20
     },
     {
       "stage": 19,
-      "minKm": 36.0,
-      "maxKm": 38.0,
+      "minKm": 36,
+      "maxKm": 38,
       "adultInr": 45,
-      "childInr": 25
+      "childInr": 20
     },
     {
       "stage": 20,
-      "minKm": 38.0,
-      "maxKm": 40.0,
+      "minKm": 38,
+      "maxKm": 40,
       "adultInr": 50,
       "childInr": 25
     },
     {
       "stage": 21,
-      "minKm": 40.0,
-      "maxKm": 42.0,
+      "minKm": 40,
+      "maxKm": 42,
       "adultInr": 50,
       "childInr": 25
     },
     {
       "stage": 22,
-      "minKm": 42.0,
-      "maxKm": 44.0,
+      "minKm": 42,
+      "maxKm": 44,
       "adultInr": 50,
       "childInr": 25
     },
     {
       "stage": 23,
-      "minKm": 44.0,
-      "maxKm": 46.0,
+      "minKm": 44,
+      "maxKm": 46,
       "adultInr": 50,
       "childInr": 25
     },
     {
       "stage": 24,
-      "minKm": 46.0,
-      "maxKm": 48.0,
+      "minKm": 46,
+      "maxKm": 48,
       "adultInr": 55,
-      "childInr": 30
+      "childInr": 25
     },
     {
       "stage": 25,
-      "minKm": 48.0,
-      "maxKm": 50.0,
+      "minKm": 48,
+      "maxKm": 50,
       "adultInr": 55,
-      "childInr": 30
+      "childInr": 25
     }
   ],
   "studentConcessionPct": 66.67,
-  "pwdConcessionPct": 75.0,
-  "escortConcessionPct": 50.0,
+  "pwdConcessionPct": 75,
+  "escortConcessionPct": 50,
   "dailyPassInr": 80,
   "autoConfig": {
     "baseFareInr": 25,
     "baseKm": 1.5,
     "perKmInr": 17,
     "nightMultiplier": 1.25,
-    "avgSpeedKmh": 24.0,
+    "avgSpeedKmh": 24,
     "source": "Estimated local auto-rickshaw fare (Chhatrapati Sambhajinagar RTO meter reference; verify locally)",
     "verifiedDate": "2026-12-01"
   },
-  "source": "ASCDCL Official 25-Stage Smart City Bus Fare Tariff",
-  "verifiedDate": "2026-12-01"
+  "source": "Undated ASCDCL published 25-stage tariff; effective date unconfirmed",
+  "verifiedDate": "2026-12-30"
 }
